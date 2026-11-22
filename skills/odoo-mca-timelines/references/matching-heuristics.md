@@ -29,26 +29,28 @@ the rest before matching:
   custom modules extend them, so keep per-record timelines when the
   evidence exists.
 
-For a large module, fetch all data elements once per module/version and
-build a full-XML-ID map in memory instead of calling
-`code_get_element_details` per record. Use the full XML ID as the key
-(`name` in the absent list, `xml_id` in `code_search_elements`), not the
-display `name`; map it to `{data_type, noupdate, is_override}`. This makes
-it cheap to separate structural records from population data and large
-mechanical sets (e.g. the 2,813 `l10n_fr` chart/report records, or the 360
-demo analytic lines in `hr_timesheet`). Do not create hundreds of
-mechanical links: require element-specific evidence per record.
+For a large module, page through all data elements per module/version
+(`limit=500`, `offset` until `total`) and build a full-XML-ID map in
+memory instead of calling `code_get_element_details` per record. Use the
+full XML ID as the key (`name` in the absent list, `xml_id` in
+`code_search_elements`), not the display `name`; map it to
+`{data_type, noupdate, is_override}`. This makes it cheap to separate
+structural records from population data and large mechanical sets (e.g.
+the 2,813 `l10n_fr` chart/report records, or the 360 demo analytic lines
+in `hr_timesheet`). Do not create hundreds of mechanical links: require
+element-specific evidence per record.
 
-Then fetch the target candidates once per `(version, module,
+Then page through target candidates per `(version, module,
 element_type)` with `code_search_elements`, scoped to the modules/models
 implied by the model rename map and the absent elements. Keep the
 results in memory; a module with ~700 fields and ~1000 methods is normal.
 
-The name filter is `ilike`: filter every result by exact identity. For
-fields/methods use `hit.name === source.name` and
-`hit.model === source.model`; for data use `hit.xml_id` (the full XML ID),
-not `hit.name` (the display name). A hit that only shares a prefix
-(`user_id` vs `user_ids`) is not a target.
+Use `exact=True` for models/fields/methods and the `xml_id` filter for
+data. Without those, the name filter is `ilike`: for fields/methods
+compare `hit.name === source.name` and `hit.model === source.model`; for
+data compare `hit.xml_id` (the full XML ID), not `hit.name` (the display
+name). A hit that only shares a prefix (`user_id` vs `user_ids`) is not a
+target.
 
 The absent list does not carry `field_type` or `comodel_name`. Fetch them
 from the source version with `code_search_elements` or
@@ -209,7 +211,7 @@ rather than matching it against a new record.
 
 | Evidence | Tag | State |
 |---|---|---|
-| explicit OpenUpgrade/commit rename | `[HIGHLY-CONFIDENT]` | confirmed |
+| explicit OpenUpgrade rename, or a commit whose diff renames/replaces the exact element | `[HIGHLY-CONFIDENT]` | confirmed |
 | identical normalized code/data, unique match, meaningful name relation | `[HIGHLY-CONFIDENT]` | confirmed |
 | data follows an explicit model rename | `[HIGHLY-CONFIDENT]` | confirmed |
 | secondary source of a merge (partial target) | `[LESS-CONFIDENT]` | draft |
@@ -246,8 +248,14 @@ then use a bulleted `Source:` section with one full URL per bullet:
 </ul>
 ```
 
-Use the `<ul><li>` form: the MCA sanitizer can flatten a `<br/>- <a>`
-list on creation. Read the note back after creating the timeline.
+Use the `<ul><li>` form documented by the tool. Read the note back after
+creating the timeline.
+
+A related semantic commit is not a rename commit. If the OpenUpgrade
+migration script already gives the exact old/new field, cite it; add a
+commit only when its diff shows the old definition removed and the new
+one added. Never stretch a commit to fill the `Source:` section; state in
+the note what the diff shows.
 
 When no commit is found, keep the element-specific OpenUpgrade link for a
 model/field/data; for a method cite the target-branch source file. The tag
@@ -261,6 +269,11 @@ is not downgraded.
   rename.
 - Multiple target candidates in the same structural group: pick the best
   by code similarity, not the first by name.
+- A related commit that changes the same field's semantics, help text or
+  usage but not its declaration (e.g. a quantity-reporting refactor before
+  the actual `qty_done` -> `quantity` rename).
+- A commit cited for one element whose diff does not touch the second
+  element in a related rename pair.
 - Access rights consolidated into fewer records: several `moved`
   timelines to the same target. A true split (one source -> several
   targets) is a primary target + note, not a single rename.

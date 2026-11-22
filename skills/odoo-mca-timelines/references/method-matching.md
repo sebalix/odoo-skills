@@ -76,8 +76,8 @@ old model (`mail.alias.mixin` -> `mail.alias.mixin.optional`,
 cite the extraction commit.
 
 Use `code_get_next_version_element(element_type="model", ...)` and
-`code_search_elements` for this. Do not compare against a model that no
-longer exists.
+`code_search_elements` with `exact=True` for this. Do not compare against
+a model that no longer exists.
 
 Run the method pass on the **remaining** methods after the model timelines
 are confirmed: model lineage already resolves same-name methods on
@@ -209,8 +209,9 @@ unique.
 Before `code_create_timeline`:
 
 1. Search the target method in the MCA with `code_search_elements` on the
-   actual target version/module/model. Filter the hit by exact name and
-   model. The scanner's `candidate_module`/`target_module` is **not**
+   actual target version/module/model. Use `exact=True` with the model
+   filter rather than filtering hits by hand. The scanner's
+   `candidate_module`/`target_module` is **not**
    authoritative: class inheritance can attribute a method to `base` or to
    another module (e.g. `_sms_get_number_fields` reported as `sms/base`
    while the MCA target is `sms/mail.thread.phone`, and

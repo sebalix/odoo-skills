@@ -6,11 +6,10 @@ to discover them all.
 
 ## Tool contracts and gotchas
 
-- **`module_search` takes `name`, not `query`.** Unknown parameters are
-  silently ignored and the call returns an unfiltered first page (default
-  `limit` 20); `total` is the whole catalogue (tens of thousands of rows).
-  Filter with `name`, `version`, `org`, `repository`, `category`, or
-  `author`.
+- **`module_search` takes `name`, not `query`.** Unknown inputs are
+  rejected with an error listing the allowed inputs, so a typo no longer
+  returns an unfiltered first page. Filter with `name`, `version`, `org`,
+  `repository`, `category`, or `author`.
 - **`module_list_versions` is a hint, not an index.** It can return an
   empty list for a module that exists, stop before the newest version, or
   return duplicate scans for the same version with different manifest
@@ -23,11 +22,11 @@ to discover them all.
   for the requested repository. If no entry is returned, cross-check
   `module_search` and the code scan before concluding that the module
   disappeared; treat the mismatch as an MCA scan/identity gap.
-- **`code_search_elements` matches names with `ilike`.** `user_id` also
-  returns `user_ids`; `stock.quant` also returns
-  `stock.quantity.history`. Filter by exact identity: `hit.name ===
-  source.name` and `hit.model === source.model` for fields/methods;
-  `hit.xml_id` (the full XML ID) for data, not the display `name`.
+- **`code_search_elements` matches names with `ilike` by default.** Use
+  `exact=True` to match a model, field or method name exactly; for data
+  use the `xml_id` filter (full XML ID recommended) instead of the display
+  `name`. `stock.quant` also returns `stock.quantity.history` when the
+  filter is not exact.
 - **`code_create_timeline` returns `{timeline: {id, state}}`** on success
   and `{error: ...}` otherwise. The id/state are not at the top level.
 - **Data `next_name` can be ambiguous across later versions.**
@@ -43,11 +42,11 @@ to discover them all.
   verify that a confirmed timeline actually resolves.
   `code_get_element_lineage` follows the full chain; use
   `code_get_element_history` for the timeline-linked steps.
-- **The note is sanitized.** A `<br/>- <a href="...">...</a>` bullet list
-  can be flattened on creation (anchors stripped, URL hoisted above
-  `Source:`). Use `<ul><li><a href="...">...</a></li></ul>` and read the
-  note back after creating it. `code_update_timeline` preserves the
-  `<ul>` form.
+- **The note is sanitized.** Use
+  `<p>...</p><p>Source:</p><ul><li><a href="...">...</a></li></ul>`, as
+  documented by the tool schema. Read the note back after creating it to
+  confirm the URLs survived; `code_update_timeline` preserves the `<ul>`
+  form.
 - **`migration_get_module_status` returns an empty `migrations` list for
   standard modules.** The call still returns an object; check
   `migrations`, not the truthiness of the result. That is normal; it is
@@ -92,8 +91,9 @@ It returns `total` and `modules[]` with `module`, `version`, `org`,
 
 `migration_list_timelines` returns an empty `timelines` list for standard
 Odoo modules: it is populated by OCA migration projects, not by the module
-index. An empty list does not mean the module never changed. It is not
-paginated; `code_list_timelines` is.
+index. An empty list does not mean the module never changed. It returns
+`total`; all matching timelines are returned when `limit` is omitted, and
+`limit`/`offset` can paginate larger sets.
 
 An **OCA timeline** is a module timeline whose source repository is an
 OCA repository. An OCA module absorbed into core is recorded as
@@ -258,8 +258,9 @@ In `code_search_elements`, a data element has two identifiers:
 `name` is the **display name** (it may equal the local XML ID for
 views/actions, but for records such as access rules it is a human label
 like `Administrators can access all User Settings.`) and `xml_id` is the
-**full** XML ID (`product.report_simple_label2x7`). Build lookup indexes
-from `xml_id`, never from `name`, when comparing against a timeline.
+**full** XML ID (`product.report_simple_label2x7`). Use the `xml_id`
+filter to search by it directly, and build lookup indexes from `xml_id`,
+never from `name`, when comparing against a timeline.
 
 ## Element identity
 
@@ -272,19 +273,18 @@ from `xml_id`, never from `name`, when comparing against a timeline.
 
 ## Semantics to remember
 
-- `code_search_elements` accepts a high `limit`; 2000–3000 returns the
-  full set for a module. Use it once per version and type, then work in
-  memory. For data elements, the `name` filter matches the display name,
-  the local XML ID and the full XML ID. The name filter is `ilike`: always
-  filter by exact identity (name/model for code elements, `xml_id` for
-  data). The returned `name` is the display name; compare data identities
-  with `xml_id`.
+- `code_search_elements` is capped at 500 rows per call. Page with
+  `limit=500` and `offset` until `offset + len(elements) >= total`, then
+  work in memory. For data elements, the `name` filter matches the display
+  name, the local XML ID and the full XML ID. Use `exact=True` for
+  models/fields/methods and the `xml_id` filter for data; otherwise the
+  name filter is `ilike`. The returned `name` is the display name;
+  compare data identities with `xml_id`.
 - **The MCA note is sanitized.** Use
-  `<p>...</p><p>Source:</p><ul><li><a href="URL">URL</a></li></ul>`.
-  The tool schema text suggests `<br/>Source:<br/>- <a>...`, but a
-  `<br/>- <a>` list can be flattened on creation (anchors stripped, URL
-  moved above `Source:`), so read the note back after creating a timeline
-  and rewrite it with `code_update_timeline` if needed.
+  `<p>...</p><p>Source:</p><ul><li><a href="URL">URL</a></li></ul>`, as
+  documented by the tool schema. Read the note back after creating it to
+  confirm the URLs survived; rewrite it with `code_update_timeline` if
+  needed.
 - `code_get_element_details` returns the details under `element`:
   `fields[]`/`methods[]`/`inherit` for a model, `code` for
   fields/methods, and `data_json`/`data_xml` for data. For data, it also
@@ -349,8 +349,9 @@ from `xml_id`, never from `name`, when comparing against a timeline.
   and the absent list's timeline state.
 - `code_list_timelines` is paginated (default 50 rows). Page to `total`
   before deduplicating; use `state`, `timeline_type` and `element_type`
-  to narrow the listing. `migration_list_timelines` returns all matching
-  module timelines and has no `total`/pagination.
+  to narrow the listing. `migration_list_timelines` returns `total`; all
+  matching module timelines are returned when `limit` is omitted, and
+  `limit`/`offset` can paginate larger sets.
 - `confirm=True` requires a Source URL and is one-way. Confirm only
   high-confidence evidence; keep LESS-CONFIDENT matches as drafts.
   Confirmed timelines can only be note-annotated.

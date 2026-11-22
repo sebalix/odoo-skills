@@ -12,8 +12,8 @@ cross-model model/field/method target. Data records also require the
 exact-XML-ID check in §2 step 3 and §3.
 
 1. Search the target element in the **source module** at the target
-   version. Filter by exact identity (`code_search_elements` is `ilike`;
-   use `xml_id` for data).
+   version. Use `exact=True` for models/fields/methods and the `xml_id`
+   filter for data.
 2. Fetch the source model details with `code_get_element_details` and read
    `inherit`.
 3. Classify:
@@ -69,7 +69,10 @@ Classification cautions:
    - data: same module, old XML ID still present -> `invalid_move`;
    - model/field/method: same name reintroduced -> `same_name_continuation`.
 4. Re-read every note: tag, exact-name source relevance, `<ul>` Source
-   section, working URLs.
+   section, working URLs. For every cited Odoo/OCA commit, verify with
+   `git show --stat` and `git show` (or `scripts/verify_commit.py`) that
+   it touches the exact element (old removed/renamed, new added); record
+   `wrong_commit` / `unrelated` and correct the note.
 5. Record `id | state | source | current target | corrected target |
    reason`.
 
@@ -97,7 +100,8 @@ For `migration_create_timeline` / `migration_update_timeline`:
    in the note's `Source:` list.
 5. Read the note back: tag, `<ul>` Source section, working URLs, the
    `apriori.py` `renamed_modules` / `merged_modules` entry when one
-   exists, and the target-branch PR/commit when one exists.
+   exists, and the target-branch PR/commit when one exists. For a commit,
+   verify that its diff actually renames, merges or moves the module.
 6. After confirmation, `migration_get_module_status` reflects the target.
    Before it exists the status can still say `migrate`; `apriori.py` is
    the authority for OCA -> core absorptions.
@@ -132,6 +136,9 @@ target version.
 - **Confirmed timeline:** retarget only in the MCA UI. A note-only update
   is still possible; pass only `note` plus the source identity and
   repository, never `timeline_type` or target fields.
+- **Wrong commit citation:** update only the note with
+  `code_update_timeline(..., note=...)` or
+  `migration_update_timeline(..., note=...)`; keep the timeline target.
 - Mark confirmed mislinks as “UI fix required” in the report.
 
 ## 5. Report
@@ -155,6 +162,8 @@ Return a compact report:
   continuations.
 - source audit: notes whose cited OpenUpgrade file does not contain the
   element, with the corrected note.
+- commit audit: notes whose cited Odoo/OCA commit does not touch the
+  exact element, with the corrected note.
 - skipped already-existing; reported population/reference datasets and
   override/extension removals; uncertain candidates and why they were not
   created.

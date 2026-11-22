@@ -63,16 +63,19 @@ Check the environment:
   `odoo/addons/`.
 - For a method pass, read `references/method-matching.md`; the helpers
   need Python 3.9+ and a clone that supports `git archive`.
+- Commit citations are checked with `scripts/verify_commit.py`; it needs
+  a git checkout containing the cited commit objects.
 
 ## Non-negotiable rules
 
 - **Confirm only high-confidence evidence; draft the rest.** Confirm when
   an explicit OpenUpgrade/apriori/migration-script rename, an explicit
-  Odoo/OCA rename commit, a closed/merged PR on the target branch whose
-  title, body or comments explicitly state the module was renamed,
-  replaced or moved, or identical normalized code/data with a unique
-  structural match is documented, and the note carries a `Source:` URL.
-  Confirmed timelines are locked; confirmation is a one-way decision.
+  Odoo/OCA rename commit whose diff replaces the exact element, a
+  closed/merged PR on the target branch whose title, body or comments
+  explicitly state the module was renamed, replaced or moved, or
+  identical normalized code/data with a unique structural match is
+  documented, and the note carries a `Source:` URL. Confirmed timelines
+  are locked; confirmation is a one-way decision.
 - **Never confirm a cross-module target before the same-module check.**
   If the source module has an extension of the target element, or the
   source model is an extension, use the same-module element. For data,
@@ -89,13 +92,22 @@ Check the environment:
   first, then OpenUpgrade; one strong element-specific source beats several
   transition-level links. Full order and OCA URLs:
   `references/evidence-sources.md`.
-- **Filter every search hit by exact identity.** `code_search_elements`
-  is `ilike`; `user_id` also returns `user_ids`. For data use `xml_id`,
-  not the display `name`.
+- **Verify every cited commit against the exact element.** A commit is
+  rename/replacement evidence only when its diff removes or changes the
+  old element definition/body and adds or changes the new one in the
+  cited module file. A commit that only changes usage, help text, related
+  fields, or tests is context, not evidence. Verify each element
+  separately: do not reuse a commit cited for one element for another
+  unless its diff also contains the second element. Use
+  `scripts/verify_commit.py` or `git show` before citing.
+- **Filter every search hit by exact identity.** Use `exact=True` for
+  models, fields and methods; for data use the `xml_id` filter (full XML
+  ID recommended), not the display `name`.
 - **Deduplicate first.** Start from `timeline_state="none"`; page
   `code_list_timelines` to `total` before creating.
-  `migration_list_timelines` returns all matching module timelines and is
-  not paginated. Never overwrite a confirmed timeline.
+  `migration_list_timelines` returns `total`; all matching timelines are
+  returned when no `limit` is set, and `limit`/`offset` can page larger
+  sets. Never overwrite a confirmed timeline.
 - **Prefer `moved` over `removed`.** Create `removed` only for explicit
   deletions or elements with no successor. Report uncertain
   disappearances instead of flooding the MCA.
@@ -206,9 +218,9 @@ module timeline.
 
 ### Step 3 — snapshot the absent list
 
-Call `code_list_absent_elements` once per module/version and record
-`total`, `next_version`, and `counts`. Page to `total`; data elements are
-limited to records loaded by the module.
+Call `code_list_absent_elements` per module/version and record `total`,
+`next_version`, and `counts`. Page to `total` with `limit`/`offset`; data
+elements are limited to records loaded by the module.
 
 Worklists:
 
@@ -248,9 +260,10 @@ resolve the actual target with `code_get_next_version_element` /
    large mechanical sets without per-record evidence, report the set.
 3. Build the model rename map from apriori, analysis, and migration
    scripts.
-4. Fetch target candidates once per `(version, module, element_type)`.
-   Filter by exact identity (`xml_id` for data). For fields/methods also
-   search by name without the model filter to catch cross-model moves.
+4. Page through target candidates per `(version, module, element_type)`
+   (up to 500 per call). Use `exact=True` for models/fields/methods and
+   the `xml_id` filter for data. For fields/methods also search by name
+   without the model filter to catch cross-model moves.
 5. For data moved across modules, reconcile the OpenUpgrade target with
    the actual MCA scan. A script can name a different module than the scan,
    or a module rename can change the local XML ID. See
@@ -279,7 +292,8 @@ Detailed grouping, normalization, and false positives:
 High confidence:
 
 - explicit OpenUpgrade/apriori/migration-script rename;
-- explicit Odoo/OCA rename commit;
+- explicit Odoo/OCA rename commit whose diff removes/replaces the exact
+  element;
 - closed/merged target-branch PR whose title, body or comments explicitly
   state the old and new module names;
 - identical normalized code/data, unique structural match, meaningful
@@ -331,6 +345,9 @@ Before creating:
   report an extension removal or review; do not link to the base model
   without a commit. Do this before `confirm=True`. See
   `references/audit-report.md`.
+- If the note cites an Odoo/OCA commit, run
+  `scripts/verify_commit.py` (or `git show`) first: the diff must contain
+  the exact old and new element, otherwise the commit is only context.
 
 Note format:
 
@@ -366,7 +383,10 @@ Run `references/audit-report.md` before reporting:
   the source module is absent from the target branch;
 - scan-gap notes state the target's first scanned version when it is later
   than `starting_version`;
-- every note has the tag, a `<ul>` Source section, and working URLs.
+- every note has the tag, a `<ul>` Source section, and working URLs;
+- every cited Odoo/OCA commit touches the exact element (old removed or
+  changed, new added) — verify with `scripts/verify_commit.py` or
+  `git show`; record corrected notes in the report.
 
 ### Step 9 — report
 
@@ -386,11 +406,12 @@ elements:
    handle delegated models via the target model's `inherits`.
 4. Map data renames/deletions from `_xmlids_renames` / `_deleted_xmlids`.
 5. Run the method body scan only on the remaining methods.
-6. Fetch all data elements once and build a full-XML-ID map
-   (`name` in the absent list, `xml_id` in `code_search_elements`) to
-   `{data_type, noupdate, is_override}`. Create per-record timelines for
-   structural records with element-specific evidence; report
-   population/reference data and large mechanical sets as datasets.
+6. Page through all data elements (`limit=500`, `offset` until `total`)
+   and build a full-XML-ID map (`name` in the absent list, `xml_id` in
+   `code_search_elements`) to `{data_type, noupdate, is_override}`. Create
+   per-record timelines for structural records with element-specific
+   evidence; report population/reference data and large mechanical sets
+   as datasets.
 
 ## Timeline type
 
@@ -422,3 +443,4 @@ named by `apriori.py`.
 | Same-module gate, audit, report template | `references/audit-report.md` |
 | Worked examples from real runs | `references/examples.md` |
 | AST scanners | `scripts/method_scan.py`, `scripts/batch_method_scan.py` |
+| Commit verification | `scripts/verify_commit.py` |

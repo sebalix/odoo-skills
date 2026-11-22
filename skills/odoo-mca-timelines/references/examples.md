@@ -79,6 +79,25 @@ the authority for the target identity.
 - A full target XML ID that exists in several later versions requires an
   explicit `next_module` in `code_create_timeline`.
 
+## Related commit is not rename evidence
+
+`stock.move.line.qty_done` 16.0 -> `stock.move.line.quantity` 17.0 shows
+why `git log -S` hits must be checked against the diff:
+
+- `f9867a5fa572` — "[IMP] mrp, *stock*: change move quantity reporting"
+  changes `stock.move` quantity-reporting semantics. It touches
+  `addons/stock/models/stock_move.py` but not `stock_move_line.py`, so it
+  cannot explain the move-line field.
+- `7dda6bb92715` — "[REF] stock: quantity pocalypse" removes
+  `stock.move.line.qty_done`, adds `quantity` and `picked` in
+  `addons/stock/models/stock_move_line.py`, and renames
+  `stock.move.quantity_done` in `stock_move.py`. It is the correct commit
+  for both fields.
+
+Verify each element separately even when two renames come from the same
+refactor. The same commit introduces the companion `picked` boolean, so
+the note should mention it; the target remains `quantity`.
+
 ## Same-module mislinks to avoid
 
 These were confirmed before the pre-confirm gate was applied; they now

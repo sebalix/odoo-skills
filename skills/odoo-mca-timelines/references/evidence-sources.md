@@ -23,8 +23,9 @@ source-side to-do list.
   different commit than `module_get_details` returns. If an element is
   absent but exists in the source at `last_scanned_commit`, record a
   scan/identity gap; do not create a removal.
-- Use `code_search_elements` to fetch target candidates; verify the source
-  element exists in the MCA before creating its timeline.
+- Use `code_search_elements` with `exact=True` (or the `xml_id` filter for
+  data) to fetch target candidates; verify the source element exists in
+  the MCA before creating its timeline.
 - Record the first version where the target module is actually scanned.
   `module_list_versions` can omit an intermediate version; a module whose
   target appears later than the source-version successor leaves a scan gap,
@@ -160,16 +161,53 @@ the local ID (`payment_test` -> `payment_demo`, so
 Use git for explicit rename commits (`[REN]`, `[REF] ... rename`,
 `[MOV]`), field/method renames not in OpenUpgrade, and the `Source:` URL.
 
+`git log -S` is a discovery tool, not proof. It counts occurrences, so it
+also returns commits that change a use, help text, or a related field;
+`git log -G` also matches comments. Scope the search to the model file
+and, for fields, to the declaration (`<old> = fields.`). Then inspect the
+diff of every candidate before citing it.
+
 ```bash
-git -C <odoo> log --oneline <source>..<target> -- addons/<module> \
-  | grep -iE '\[(REN|REF|MOV|REM)\]|rename|remove'
-git -C <odoo> log --oneline --reverse -S "<old_field>" <source>..<target> \
-  -- addons/<module>/models addons/<module>/wizard
+# 1. Discover candidates in the exact model file.
+git -C <odoo> log --oneline --reverse <source>..<target> \
+  -S '<old> = fields.' -- addons/<module>/models/<file>.py
+
+# 2. Confirm the diff touches the element.
+git -C <odoo> show --stat <sha> -- addons/<module>
+git -C <odoo> show <sha> -- addons/<module>/models/<file>.py \
+  | grep -nE '^[-+].*(<old>|<new>)'
+
+# 3. Or run the verifier.
+python3 scripts/verify_commit.py --repo <odoo> --commit <sha> \
+  --module <module> --element-type field --model <model> \
+  --old <old> --new <new>
 ```
 
+A commit is rename/replacement evidence only when the diff removes or
+changes the old element and adds or changes the new one. For a field,
+require the old declaration removed and the new declaration added (or the
+field's model/type changed). For a method, require the `def old` removed
+and `def new` added, or the exact body moved. For a model, require
+`_name`/`_inherit` to change. For data, require the old XML ID to
+disappear and the new one to appear.
+
+| Commit content | Use |
+|---|---|
+| Removes/renames the exact element | cite as rename evidence |
+| Changes only semantics, usage, help or tests of the same element | context only, not rename evidence |
+| Touches a related element or another model | reject |
+
+Do not reuse a commit cited for one element for another element unless
+its diff also contains the second element. A single commit can rename
+several fields (e.g. `7dda6bb92715` renames both
+`stock.move.quantity_done` and `stock.move.line.qty_done`); verify each
+occurrence.
+
 Filter out `[I18N]` commits and translation files. A confirmed move or
-removal needs an explicit commit, or an element-specific target source
-file when the normalized body/XML is identical and unique.
+removal needs a verified explicit commit, or an element-specific target
+source file when the normalized body/XML is identical and unique. If the
+OpenUpgrade script already gives the exact old/new element, a commit is
+optional; do not stretch a related commit to fill the `Source:` section.
 
 Verify file paths at the scanned commit, not branch HEAD. Model files are
 not always named after the model (in 16.0 `project.task` lives in
@@ -215,8 +253,8 @@ element itself.
 |---|---|
 | module | `apriori.py` `renamed_modules` / `merged_modules`; closed/merged target-branch PR naming the old and new module |
 | model | `apriori.py` `renamed_models` / `merged_models`, analysis `obsolete model`, migration script |
-| field | analysis line (`renamed to`, `DEL`, `NEW`, type change), field renames in a migration script |
-| data | analysis `DEL`/`NEW`/`renamed` XML line, `_renamed_xmlids` / `_deleted_xmlids` / `_deleted_xml_records`, `delete_records_safely_by_xml_id` |
+| field | analysis line (`renamed to`, `DEL`, `NEW`, type change), field renames in a migration script, or a commit whose diff removes the old declaration and adds the new one |
+| data | analysis `DEL`/`NEW`/`renamed` XML line, `_renamed_xmlids` / `_deleted_xmlids` / `_deleted_xml_records`, `delete_records_safely_by_xml_id`, or a commit whose diff removes the old XML ID and adds the new one |
 | method | migration script only when it names the method hook; otherwise the Odoo/OCA commit or target-branch source file |
 
 For a module, an `apriori.py` entry or an explicit target-branch PR/commit
@@ -225,10 +263,13 @@ OCA PR/commit that closed it and the `odoo/odoo` commit/source that
 provides the replacement; there is no same-name core module to point at.
 
 For a field, require the source **model and field** on the same analysis
-line. For data, require the full XML ID; for a model, the exact model
-name. For data, quote the exact `DEL ...` line or the XML ID from
-`_deleted_xml_records` in the note: citing the whole analysis file is
-transition context, not element-specific evidence. A `# DONE:` line in
+line. For a commit, require the diff to remove the old declaration and
+add the new one; a commit that only changes the field's usage or
+reporting semantics is not element-specific evidence. For data, require
+the full XML ID; for a model, the exact model name. For data, quote the
+exact `DEL ...` line or the XML ID from `_deleted_xml_records` in the
+note: citing the whole analysis file is transition context, not
+element-specific evidence. A `# DONE:` line in
 `upgrade_analysis_work.txt` that names the source and target is valid
 element-specific evidence.
 
