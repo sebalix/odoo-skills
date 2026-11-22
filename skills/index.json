@@ -45,6 +45,7 @@
       "version": "1",
       "files": [
         "SKILL.md",
+        "references/dependencies.md",
         "references/inventory-template.csv",
         "references/mca.md",
         "references/module-inventory.md",

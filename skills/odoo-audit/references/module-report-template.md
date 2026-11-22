@@ -8,10 +8,14 @@
 
 - Origin / upstream:
 - Project Odoo version:
+- Disposition: <!-- port / merge / replace / drop / keep; for drop,
+  name what replaces it -->
 - Availability: <!-- 1/0 values from module-inventory.csv for 18.0/19.0/20.0, plus the comment when it adds context -->
 - Port starting point: <!-- <version>: <url> and whether it applies, or the last stable branch version if no PR -->
 - LOC: <!-- python / xml / js / css from module-inventory.csv -->
-- Migration effort: <!-- semantic days to the confirmed target version, matches the CSV; the mechanical sweep is excluded -->
+- Migration effort: <!-- semantic days to the confirmed target version,
+  matches the CSV; includes tests for changed behavior; the mechanical
+  sweep is excluded; missing tests are not a discount -->
 - Path: <!-- where the module was found on disk -->
 
 ## Description
@@ -35,30 +39,46 @@
 ## Blocking points
 
 <!-- Findings that block or weigh on the semantic migration to the
-     target Odoo version: removed/renamed models, fields or methods used
-     by the local code (source → target model/module), changed
-     workflows/state machines, ORM/search/`read_group` semantics,
-     serial/lot/quant behaviour, JS/OWL rewrites, REST/API contract
-     changes, security issues to fix before porting, data migrations.
-     Start each bullet with exactly `**Blocker**` (no High/Medium/Low
-     labels). If the target version adds a non-core dependency absent
-     from the inventory, list it here; the orchestrator adds the
-     `New - required by ...` row. Mechanical view/ORM patterns (`attrs=`,
-     `<tree>`, `t-esc`, `groups_id`, `ir.access.csv`, `self._cr`, UoM
-     helpers, …) go to the next section, not here. One bullet per
-     finding: severity, `file:line` evidence, the version delta
-     responsible (odoo-knowledge `versions/<X>.md`,
+     target Odoo version. Include only:
+     - a module, model or feature the code uses that is removed, merged
+       or replaced (stock.inventory → stock.quant, uom.category removal,
+       procurement.group → stock.reference, ir.model.access →
+       ir.access);
+     - an override or call broken by a signature/type/return change
+       (product.template.description Text → Html, _render_qweb_pdf,
+       _fields_view_get → get_view, purchase.report._select → SQL);
+     - a semantic change not captured by a one-to-one rename
+       (qty_done → quantity + picked, done → locked, raw-SQL schema);
+     - a data migration;
+     - a target dependency that is not installable;
+     - a security issue to fix before porting.
+     Do NOT list one-to-one field/method renames (product.supplierinfo.name
+     → partner_id, product_uom → uom_id when semantics do not change),
+     view xpath/anchor/sequence changes, settings-view markup rewrites,
+     menu/action xmlid changes, asset declarations or test/demo fixture
+     mechanics: put them in Mechanical migration notes. Never write
+     "Checked, not an issue", model evidence or any other non-finding
+     here. Start each bullet with exactly `**Blocker**` (no
+     High/Medium/Low or Major labels). If the target version adds a
+     non-core dependency absent from the inventory, list it here; the
+     orchestrator adds the `New - required by ...` row. One bullet per
+     finding: `file:line` evidence, the version delta responsible
+     (odoo-knowledge `versions/<X>.md`,
      `migrations/common-patterns.md`) and the recommended fix. Close
      with one line on the semantic effort and the deltas that drove it,
-     consistent with `migration_effort_days` in the inventory CSV. -->
+     consistent with `migration_effort_days` in the inventory CSV; the
+     drivers are semantic breaks only, minor adaptations are mechanical. -->
 
 ## Mechanical migration notes
 
-<!-- Toolable changes only: attrs=, <tree>, t-esc, groups_id,
-     ir.access.csv, self._cr/_uid/_context, UoM/float helpers,
-     _sql_constraints, name_get, user_has_groups, hook signatures,
-     res.config getters. Give counts and file references, no effort.
-     Write "None" explicitly. -->
+<!-- Toolable changes and minor one-to-one adaptations: attrs=, <tree>,
+     t-esc, groups_id, ir.access.csv, self._cr/_uid/_context, UoM/float
+     helpers, _sql_constraints, name_get, user_has_groups, hook
+     signatures, res.config getters, plus one-to-one field/method
+     renames, view xpath/anchor/sequence changes, settings-view markup
+     rewrites, menu/action xmlid changes, asset declarations and
+     test/demo fixture mechanics. Give counts and file references, no
+     effort. Write "None" explicitly. -->
 
 ## Stub variant
 

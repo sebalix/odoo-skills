@@ -32,7 +32,10 @@ described in `module-inventory.md`.
 
 `module_get_details(module, version)` returns one entry per repository
 hosting the module. Match the entry to the module's upstream repository
-and branch; the others are forks, backports or historical moves.
+and branch; the others are forks, backports or historical moves. A module
+can change repository between versions: use the latest repository as the
+inventory `upstream`, and keep the 14.0 source path/commit in the source
+appendix.
 
 - `title` / `summary`: use only in the module report description when the
   local manifest has no summary; the inventory CSV has no summary
@@ -43,6 +46,11 @@ and branch; the others are forks, backports or historical moves.
   corroborate `origin`; never override an explicit local git remote.
 - `url`: upstream module URL for the report evidence.
 - `pr_url`: upstream migration PR, when present.
+- `global_dependency_level` / `non_std_dependency_level`: dependency depth
+  already computed by the MCA. Store `non_std_dependency_level` as `dep_lvl`
+  in the inventory (`0` = standard/enterprise; `1` = non-standard leaf;
+  standard/enterprise edges are ignored); for a module not in the MCA, compute it from the local
+  manifests. `module_search` returns both fields too.
 - `versions` is the manifest-version history, not the Odoo version list.
 
 ### Availability
@@ -98,6 +106,16 @@ module_search(name=<module>, version=<V>, repository=<org/repo>)
   `comment` (or `removed` when none).
 - Standard modules return `[]` from both migration tools: a missing
   standard module is `0` + `removed`, not "no migration".
+- For a third-party module absent from the MCA, check the Odoo Apps Store
+  in both the modules and themes catalogs (technical name, then
+  title/author) before marking it `unknown` or `no upstream`; a listing
+  counts as availability on its version with 0.25 day integration.
+- A module can be merged on an old branch and never migrated:
+  `module_list_versions` may stop at that branch. Check the upstream
+  branch and PR state; a merged old-branch PR is not proof for later
+  branches. Before planning a port, check whether the target core or a
+  successor module already provides the feature — an external module can
+  be obsolete even when no migration branch exists.
 
 ### Migration PR
 
@@ -122,7 +140,10 @@ gh search prs --repo <org/repo> --limit 50 \
 Search the current repository and every repository the module moved to.
 Derive the target from the title (`[19.0]`, `Migration to 19.0`) or, when
 absent, from the PR base branch. For a renamed module, search the
-successor name as well.
+successor name as well. A PR can be closed and reopened in a different
+repository when the module moves; read the closed PR's comments for the
+replacement link. A missing `pr_url` is not proof there is no PR,
+especially after such a move.
 
 ### New dependencies
 
@@ -209,7 +230,9 @@ module with
 The audit never calls `code_create_timeline`, `code_update_timeline`,
 `code_delete_timeline`, `migration_create_timeline`,
 `migration_update_timeline` or `migration_delete_timeline`. Timeline
-curation belongs to the `odoo-mca-timelines` skill.
+curation belongs to the `odoo-mca-timelines` skill: use it only when the
+user explicitly asks to record a replacement, and keep it out of the audit
+deliverables.
 
 ## Gotchas
 
@@ -221,6 +244,18 @@ curation belongs to the `odoo-mca-timelines` skill.
   the authority.
 - Several scans can exist for one version: use `module_get_details`
   and its `last_scanned_commit`; match the repository and branch.
+- `migration_get_data` may have no data for intermediate versions and
+  empty `results` / `pr_url: null` when no target branch exists. That is
+  not evidence that no PR exists: use the GitHub fallback.
+- Module replacement timelines are coarse: `starting_version` is the
+  next version, and the successor may only gain the actual feature
+  later. Verify the feature in the target version's core/module source;
+  do not use a timeline as proof for an intermediate version.
+- An open target-branch migration PR is not evidence that the OCA module
+  is the successor: core may provide the feature with a differently named
+  field. Verify the target core commit/source before recording a
+  replacement; a PR that adds a duplicate field is context, not the
+  successor.
 - `code_list_absent_elements` checks only the next global version:
   repeat for every crossed version.
 - Only confirmed timelines resolve moves; drafts are not applied.

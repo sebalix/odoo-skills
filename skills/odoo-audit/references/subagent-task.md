@@ -31,7 +31,8 @@ parallel, who writes what) live in the skill workflow.
 2. Read the odoo-knowledge references for every area below — all
    under `<odoo-knowledge>/references/` — plus the target version
    file (`versions/<target>.md`) and every intermediate
-   `versions/*.md` between the project and target versions, then
+   `versions/*.md` between the project and target versions (for cumulative
+   code deltas only, not as intermediate deployment targets), then
    `migrations/common-patterns.md` and `migration-scripts.md`:
 
    - Module structure & dependencies — `module-structure.md`
@@ -41,27 +42,46 @@ parallel, who writes what) live in the skill workflow.
    - Data files — `data.md`
    - Tests — `testing.md`
 
-3. Audit the module area by area: sweep its code for the patterns each
+3. Determine and state the disposition before estimating: **port**,
+   **merge**, **replace**, **drop** or **keep**. Check whether target core
+   or a successor already provides the feature, whether an OCA/upstream
+   module in the same domain is a candidate, whether the module owns
+   fields, models, tables or data that must survive, and whether a shim is
+   required. Decide explicitly whether optional custom switches/settings
+   are retained. For a drop with no local state and no shim, record 0
+   effort and the replacement reason; if data must be migrated first,
+   budget that migration. Check test coverage too: missing tests are not a
+   discount; budget tests for behavior that changes or is rewritten,
+   especially after a model/API replacement.
+4. Audit the module area by area: sweep its code for the patterns each
    reference flags and judge every hit against its rules — a hit is not
    a finding by itself; the rules say what makes it one. The audit is
    complete when every area has been swept and every hit judged. Skip
    style issues a linter would catch. Separate **mechanical/toolable**
-   changes (`attrs=`, `<tree>`, `t-esc`, `groups_id`, `ir.access.csv`,
-   `self._cr`/`_uid`/`_context`, UoM/float helpers, `_sql_constraints`,
-   `name_get`, `user_has_groups`, hook signatures, `res.config` getters)
+   changes and **minor one-to-one adaptations** (`attrs=`, `<tree>`,
+   `t-esc`, `groups_id`, `ir.access.csv`, `self._cr`/`_uid`/`_context`,
+   UoM/float helpers, `_sql_constraints`, `name_get`, `user_has_groups`,
+   hook signatures, `res.config` getters, one-to-one field/method
+   renames, view xpath/anchor/sequence changes, settings-view markup,
+   menu/action xmlids, asset declarations, test/demo fixture mechanics)
    from **semantic** breaks: record the former with counts in the
    report's Mechanical migration notes, and do not count them in the
    effort.
-4. Assess the upgrade readiness: check the module against the target
+5. Assess the upgrade readiness: check the module against the target
    version's breaks, and confirm or correct the semantic effort from the
    Context following the migration effort rubric in
-   `<odoo-audit>/references/module-inventory.md`. If a PR is provided,
+   `<odoo-audit>/references/module-inventory.md`. Apply the thin-override
+   flat rule and dependency-port ownership from the rubric; do not apply
+   the version-distance multiplier to a thin override. If a PR is provided,
    fetch/read it and use it as the starting point: check whether it
    applies cleanly to the target, note review comments/CI, and state
    whether the audit recommends starting from it or from the last stable
    branch version. Compare the target-version `depends` with the
    inventory and report any new non-core dependency; the orchestrator
-   adds the `New - required by ...` row. The mechanical sweep is global
+   adds the `New - required by ...` row. For an App Store-only module
+   with no target manifest, read the target version's Community Apps
+   Dependencies on its listing (modules or themes catalog) and report
+   those new non-core dependencies too. The mechanical sweep is global
    and already excluded from the per-module effort. When the `odoo-mca`
    tools are available and cover the module, follow
    `<odoo-audit>/references/mca.md` for model-level evidence only:
@@ -69,19 +89,30 @@ parallel, who writes what) live in the skill workflow.
    version, reported only where the local code references or extends the
    model. Do not query fields, methods or data records. If the module is
    not covered, keep the local assessment and skip only the MCA evidence.
-5. Create the report's parent directory if it does not exist, then
+6. Create the report's parent directory if it does not exist, then
    write the report to the path given in the Context: findings with
    `file:line` evidence and exact labels — `**Blocker**`,
-   `**Should-fix**`, `**Nit**` (no High/Medium/Low); the semantic effort
-   estimate and its drivers close the Blocking points, consistent with
-   the CSV values above, and the Mechanical migration notes section
-   lists the toolable patterns without effort.
+   `**Should-fix**`, `**Nit**` (no High/Medium/Low or Major); the
+   semantic effort estimate and its drivers close the Blocking points,
+   consistent with the CSV values above and equal to the driver sum;
+   state the excluded work (dependency port, mechanical sweep,
+   pre-existing fixes). Blocking points contains only design or
+   behavioural breaks as defined in the report template: move one-to-one
+   renames, view xpath/anchor/sequence changes, settings-view rewrites,
+   menu/action xmlids, asset declarations and test/demo fixture mechanics
+   to the Mechanical migration notes, and drop "Checked, not an issue" or
+   model-evidence bullets. Do not edit the README,
+   `dependencies.md`, `external-audit.md`, `external-sources.csv` or
+   global totals; the orchestrator reconciles those once after all
+   modules.
 
 ## Result (return this, and only this)
 
+- Disposition: port / merge / replace / drop / keep.
 - Counts: X blockers, Y should-fix, Z nits.
 - Effort: N d semantic to the target version — drivers in one line;
-  mechanical sweep excluded.
+  mechanical sweep excluded; dependency port charged to its own row;
+  pre-existing fixes excluded.
 - Port starting point: PR `<version>: <url>` and whether it applies
   cleanly, or the last stable branch version if no PR.
 - New dependencies: non-core target-version dependencies absent from the
@@ -96,7 +127,9 @@ parallel, who writes what) live in the skill workflow.
 ## Constraints
 
 - Write only the report file named in the Context — never the CSV, the
-  global report, another module's file, or the audited code itself.
+  global report, `dependencies.md`, `external-audit.md`,
+  `external-sources.csv`, another module's file, or the audited code
+  itself.
 - Use the MCA read-only: never create, update or delete timelines.
 - Keep the report tool-agnostic: never name the MCA, its tools or the
   audit skill's MCA reference; cite the upstream module, model, version
