@@ -174,6 +174,10 @@ odoo-audit/
   to the parent row, not to the custom module. The module report states the
   driver sum (equal to the CSV effort) and explicitly lists the excluded
   work (dependency port, mechanical sweep, pre-existing fixes).
+- Every audited module's manifest dependencies were checked against direct
+  resource usage: unused dependencies and missing direct dependencies are in
+  Bad points, and the CSV dependency graph still reflects the actual
+  manifest (recommended cleanup is not pre-applied to the CSV).
 - Every installed project module has a report; clean external/new
   dependency rows do not. External modules with a local patch/fork/vendor
   origin get an exception report, not a stub.
@@ -181,7 +185,10 @@ odoo-audit/
 - README is facts/figures only: no overall assessment or subjective
   narrative; module index and links are valid. A stable key-figures table
   is allowed, but no per-module effort and no volatile external readiness,
-  PR counts or external effort — those live in `dependencies.md`.
+  PR counts or external effort detail — those live in `dependencies.md`.
+  A single labeled consolidated total migration-effort figure is allowed
+  when the user asks for it; keep the breakdown and external detail in
+  `dependencies.md`.
 - No merged PR or PR for an already-available version appears in `pr`.
 - The CSV diff touches only the intended rows: preserve the file's current
   row terminators (LibreOffice may have normalized them to LF; do not

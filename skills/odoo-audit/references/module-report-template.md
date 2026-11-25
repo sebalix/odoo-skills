@@ -34,7 +34,11 @@
      nit findings, maintainability issues, convention violations. Start
      each finding bullet with exactly `**Should-fix**` or `**Nit**` (no
      High/Medium/Low labels). One bullet per finding: the rule violated
-     and `file:line` evidence. -->
+     and `file:line` evidence. Record manifest dependency hygiene here:
+     unused dependencies and missing direct dependencies
+     (`mail.template` → `mail`), with the `depends` line and the resource
+     evidence. A dependency kept only for suite/view ordering is documented
+     as ordering, not as a used resource. -->
 
 ## Blocking points
 

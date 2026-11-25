@@ -19,8 +19,11 @@
 
 <!-- Stable project-level figures only. Do not put external module
      readiness, PR counts, migrated-module counts or external effort
-     here: they change on every upstream PR and belong to
-     dependencies.md. Do not put per-module effort here. -->
+     detail here: they change on every upstream PR and belong to
+     dependencies.md. A single labeled consolidated total
+     migration-effort figure is allowed when the user asks for it; keep
+     the breakdown and external detail in dependencies.md. Do not put
+     per-module effort here. -->
 
 ## 2. Module index
 

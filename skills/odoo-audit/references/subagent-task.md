@@ -67,6 +67,17 @@ parallel, who writes what) live in the skill workflow.
    from **semantic** breaks: record the former with counts in the
    report's Mechanical migration notes, and do not count them in the
    effort.
+   Before leaving the module-structure area, run a dependency-by-dependency
+   check: for every `depends` entry name the direct resource used (model or
+   field inheritance, view XMLID/`inherit_id`, ACL/security group, data
+   XMLID, method or override, asset, controller, test fixture). A dependency
+   with no direct resource is an unused dependency (`**Should-fix**`, or
+   `**Nit**` if harmless); a dependency kept only for suite/view ordering is
+   documented as ordering, not as usage. A used resource whose defining
+   module is only transitive is a missing direct dependency
+   (`**Should-fix**`), e.g. `mail.template` → `mail`. This is manifest
+   cleanup, not migration effort; record it in Bad points, and do not change
+   the inventory `dependencies`/`dep_lvl` until the manifest is changed.
 5. Assess the upgrade readiness: check the module against the target
    version's breaks, and confirm or correct the semantic effort from the
    Context following the migration effort rubric in

@@ -84,6 +84,13 @@ its level `N-1` dependencies. `0` means standard/enterprise. Use the **max** dep
 chain), not the shortest. Leave it empty and mark `unknown` when a non-standard
 dependency is missing or the graph has a cycle.
 
+`dep_lvl` and `dependencies` describe the **actual manifest**, not a
+recommended cleanup. If the audit recommends adding or removing a dependency,
+record it in the module report; update the CSV only after the manifest changes,
+then recompute `dep_lvl` and re-check the reverse dependency and
+`New - required by ...` rows. Standard dependencies (for example `mail`) are
+omitted from the CSV but still belong in the report's dependency check.
+
 ### Comment policy
 
 `comment` is empty by default: the `origin`/`upstream` columns and the
