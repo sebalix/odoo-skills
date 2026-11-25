@@ -76,6 +76,11 @@ my_module/
 
 - Depend on the smallest set of modules that provides what you actually use.
   Depend on the module that actually defines the objects you extend.
+- Declare in your own `depends` every module whose objects or XML IDs you
+  use. A module installed as a co-dependency (two siblings required by the
+  same parent) has no guaranteed load order relative to yours: your data
+  files may load first and fail on `ref`/`inherit_id` with "External ID
+  not found".
 - Follow the std layering direction: workflow modules depend on
   master-data modules, never the reverse (sale, stock, account all
   depend on product).

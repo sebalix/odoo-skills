@@ -40,6 +40,21 @@ Odoo practice: check existing modules when unsure.
   references: `ref="other_module.some_record"` or
   `ref('other_module.some_record')`.
 
+## Overriding another module's records
+
+- Re-declare the record with its fully qualified id
+  (`<record id="stock.location_open_quants" model="ir.actions.act_window">`)
+  and only the fields you change; fields you omit keep their stored value.
+- Data files set each declared field as a whole value; they never merge
+  values. To add a key to an action `context` or `domain`, copy the
+  original value and re-serialize it.
+- Document the original value in a comment right before the overriding
+  `<field>`, not above the whole record:
+  `<!-- Original context (stock/views/stock_quant_views.xml): {...} -->`.
+  This is the reference that shows, on upgrade, whether the core value
+  drifted. Comments inside `<record>` are legal: the loader only reads
+  `./field`, and data files pass the RelaxNG schema.
+
 ## Init hooks and migration scripts
 
 - `post_init_hook` (runs after data loading): use it for records data
