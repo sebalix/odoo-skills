@@ -76,6 +76,9 @@ my_module/
 
 - Depend on the smallest set of modules that provides what you actually use.
   Depend on the module that actually defines the objects you extend.
+- Remove a dependency when no model, field, view XMLID, security group,
+  asset, controller or test fixture uses it; a transitive co-dependency is
+  not a direct dependency.
 - Declare in your own `depends` every module whose objects or XML IDs you
   use. A module installed as a co-dependency (two siblings required by the
   same parent) has no guaranteed load order relative to yours: your data
