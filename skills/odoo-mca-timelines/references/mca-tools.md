@@ -46,7 +46,10 @@ to discover them all.
   `<p>...</p><p>Source:</p><ul><li><a href="...">...</a></li></ul>`, as
   documented by the tool schema. Read the note back after creating it to
   confirm the URLs survived; `code_update_timeline` preserves the `<ul>`
-  form.
+  form. Wrap technical terms in `<code>...</code>` (module, model, field,
+  method, XML ID, file path): that is the highlighting the existing
+  timelines use and the sanitizer keeps; `<span>`, `class` and `style`
+  are not an option.
 - **`migration_get_module_status` returns an empty `migrations` list for
   standard modules.** The call still returns an object; check
   `migrations`, not the truthiness of the result. That is normal; it is
@@ -284,7 +287,11 @@ never from `name`, when comparing against a timeline.
   `<p>...</p><p>Source:</p><ul><li><a href="URL">URL</a></li></ul>`, as
   documented by the tool schema. Read the note back after creating it to
   confirm the URLs survived; rewrite it with `code_update_timeline` if
-  needed.
+  needed. Wrap technical terms in `<code>`: the stored notes contain
+  `<p>`, `<ul>`, `<li>`, `<a href>`, `<code>` and the legacy `<br>` form,
+  so `<code>` is the only highlighting available. A readability pass on a
+  draft is a note-only `migration_update_timeline` / `code_update_timeline`
+  call.
 - `code_get_element_details` returns the details under `element`:
   `fields[]`/`methods[]`/`inherit` for a model, `code` for
   fields/methods, and `data_json`/`data_xml` for data. For data, it also

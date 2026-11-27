@@ -99,6 +99,7 @@ For `migration_create_timeline` / `migration_update_timeline`:
    branch; a PR on an older branch is context only. Put the PR URL first
    in the note's `Source:` list.
 5. Read the note back: tag, `<ul>` Source section, working URLs, the
+   `<code>` markup on technical terms, the
    `apriori.py` `renamed_modules` / `merged_modules` entry when one
    exists, and the target-branch PR/commit when one exists. For a commit,
    verify that its diff actually renames, merges or moves the module.

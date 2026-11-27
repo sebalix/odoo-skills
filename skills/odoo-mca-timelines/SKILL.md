@@ -85,6 +85,12 @@ Check the environment:
   The note is HTML; end it with
   `<p>Source:</p><ul><li><a href="URL">URL</a></li></ul>` and read it back
   after creation. Do not use Markdown.
+- **Wrap technical terms in `<code>`.** Module, model, field, method and
+  XML-ID names, file paths and `apriori.py`/`upgrade_analysis.txt` entries
+  are highlighted with `<code>…</code>`, the convention used across the
+  existing timelines and the only emphasis the sanitizer keeps: do not
+  use `<span>`, `class` or `style`. Keep version numbers, dates and prose
+  plain.
 - **Cite element-specific sources.** `apriori.py` covers only
   modules/models and `upgrade_analysis.txt` only models/fields/XML
   records. Never cite either for a method; a migration script is valid
@@ -352,7 +358,9 @@ Before creating:
 Note format:
 
 ```html
-<p>[HIGHLY-CONFIDENT] ...</p><p>Source:</p>
+<p>[HIGHLY-CONFIDENT] <code>OLD_MODULE</code> was renamed to
+<code>NEW_MODULE</code> in X.Y; <code>old.model</code> became
+<code>new.model</code>.</p><p>Source:</p>
 <ul>
   <li><a href="COMMIT_OR_FILE_URL">COMMIT_OR_FILE_URL</a></li>
 </ul>
