@@ -58,9 +58,20 @@
      - a security issue to fix before porting.
      Do NOT list one-to-one field/method renames (product.supplierinfo.name
      → partner_id, product_uom → uom_id when semantics do not change),
-     view xpath/anchor/sequence changes, settings-view markup rewrites,
-     menu/action xmlid changes, asset declarations or test/demo fixture
-     mechanics: put them in Mechanical migration notes. Never write
+     framework/base-class data-model or API changes (ir.model.access /
+     ir.rule → ir.access and ir.access.csv, ir.cron numbercall/doall,
+     res.groups.category_id → privilege_id when the standard mapping
+     applies, Warning → UserError/ValidationError, self._cr/_uid/_context
+     → self.env.*, SUPERUSER_ID import, fields.datetime, @api.model
+     create, name_get, user_has_groups), view xpath/anchor/sequence
+     changes, settings-view markup rewrites, menu/action xmlid changes,
+     asset declarations or test/demo fixture mechanics: put them in
+     Mechanical migration notes. Keep only the semantic part as a
+     blocker when the mechanical change loses behavior (e.g. an ACL
+     override that removed unlink/write cannot be expressed in ir.access
+     without an unlink override or record rule; Warning used for a
+     non-blocking dialog where UserError changes the UX; a cron code
+     update that needs a migration script). Never write
      "Checked, not an issue", model evidence or any other non-finding
      here. Start each bullet with exactly `**Blocker**` (no
      High/Medium/Low or Major labels). If the target version adds a
@@ -79,10 +90,15 @@
      t-esc, groups_id, ir.access.csv, self._cr/_uid/_context, UoM/float
      helpers, _sql_constraints, name_get, user_has_groups, hook
      signatures, res.config getters, plus one-to-one field/method
-     renames, view xpath/anchor/sequence changes, settings-view markup
-     rewrites, menu/action xmlid changes, asset declarations and
-     test/demo fixture mechanics. Give counts and file references, no
-     effort. Write "None" explicitly. -->
+     renames, framework/base-class data-model changes (ir.model.access /
+     ir.rule → ir.access and ir.access.csv, ir.cron numbercall/doall,
+     res.groups.category_id → privilege_id when the standard mapping
+     applies), base API renames (Warning → UserError/ValidationError,
+     SUPERUSER_ID import, fields.datetime, @api.model create), view
+     xpath/anchor/sequence changes, settings-view markup rewrites,
+     menu/action xmlid changes, asset declarations and test/demo fixture
+     mechanics. Give counts and file references, no effort. Write "None"
+     explicitly. -->
 
 ## Stub variant
 

@@ -62,11 +62,20 @@ parallel, who writes what) live in the skill workflow.
    `t-esc`, `groups_id`, `ir.access.csv`, `self._cr`/`_uid`/`_context`,
    UoM/float helpers, `_sql_constraints`, `name_get`, `user_has_groups`,
    hook signatures, `res.config` getters, one-to-one field/method
-   renames, view xpath/anchor/sequence changes, settings-view markup,
-   menu/action xmlids, asset declarations, test/demo fixture mechanics)
-   from **semantic** breaks: record the former with counts in the
-   report's Mechanical migration notes, and do not count them in the
-   effort.
+   renames, **framework/base-class data-model changes**
+   (`ir.model.access`/`ir.rule` → `ir.access` and `ir.access.csv`,
+   `ir.cron` `numbercall`/`doall`, `res.groups.category_id` →
+   `privilege_id` when the standard mapping applies), **base API
+   renames** (`Warning` → `UserError`/`ValidationError`, `SUPERUSER_ID`
+   import, `fields.datetime`, `@api.model create`), view
+   xpath/anchor/sequence changes, settings-view markup, menu/action
+   xmlids, asset declarations, test/demo fixture mechanics) from
+   **semantic** breaks: record the former with counts in the report's
+   Mechanical migration notes, and do not count them in the effort.
+   Keep only the semantic part as a blocker when the change loses
+   behavior (e.g. an ACL override that removed `unlink`/`write`, a
+   `Warning` used as a non-blocking dialog, a cron code update requiring
+   a migration script).
    Before leaving the module-structure area, run a dependency-by-dependency
    check: for every `depends` entry name the direct resource used (model or
    field inheritance, view XMLID/`inherit_id`, ACL/security group, data

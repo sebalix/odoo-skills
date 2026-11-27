@@ -457,27 +457,36 @@ Store-only integration (0.25d):
    break found. Count only breaks that require a design or behavioural
    change: a used module/model/feature that is removed, merged or replaced
    (`stock.inventory` → `stock.quant`, `uom.category` removal,
-   `procurement.group` → `stock.reference`, `ir.model.access` →
-   `ir.access`); an override or call broken by a signature/type/return
-   change (`product.template.description` Text → Html, `_render_qweb_pdf`,
-   `_fields_view_get` → `get_view`, `_select` → `SQL`); a change of
-   semantics not captured by a one-to-one rename (`qty_done` → `quantity`
-   + `picked`, `done` → `locked`); raw-SQL/schema changes and data
-   migrations; changed workflow/state machines, ORM/search/`read_group`
-   semantics, serial/lot/quant behaviour, JS/OWL rewrites, REST/API
-   contract changes and security fixes. Do **not** charge one-to-one
-   field/method renames, view xpath/anchor/sequence changes,
-   settings-view markup, menu/action xmlids, asset declarations or
-   test/demo fixture mechanics: they belong to the global mechanical
-   sweep (step 4). An upstream model removal or semantic replacement that
-   the local code uses remains a break (see `mca.md`), but a pure model
-   rename does not. Cap the penalty at +5d. Read the intermediate version
-   files for cumulative code changes, not as a series of deployment
-   targets.
+   `procurement.group` → `stock.reference`); an override or call broken by
+   a signature/type/return change (`product.template.description` Text →
+   Html, `_render_qweb_pdf`, `_fields_view_get` → `get_view`, `_select` →
+   `SQL`); a change of semantics not captured by a one-to-one rename
+   (`qty_done` → `quantity` + `picked`, `done` → `locked`); raw-SQL/schema
+   changes and data migrations; changed workflow/state machines,
+   ORM/search/`read_group` semantics, serial/lot/quant behaviour, JS/OWL
+   rewrites, REST/API contract changes and security fixes. Do **not**
+   charge one-to-one field/method renames, framework/base-class
+   data-model changes (`ir.model.access`/`ir.rule` → `ir.access` and
+   `ir.access.csv`, `ir.cron` `numbercall`/`doall`,
+   `res.groups.category_id` → `privilege_id` when the standard mapping
+   applies), base API renames (`Warning` → `UserError`/`ValidationError`,
+   `SUPERUSER_ID` import, `fields.datetime`, `@api.model create`), view
+   xpath/anchor/sequence changes, settings-view markup, menu/action
+   xmlids, asset declarations or test/demo fixture mechanics: they belong
+   to the global mechanical sweep (step 4). An upstream model removal or
+   semantic replacement that the local code uses remains a break (see
+   `mca.md`), but a pure model rename does not. Keep the semantic part
+   when the mechanical change loses behavior (ACL override, `Warning` UX,
+   cron code migration). Cap the penalty at +5d. Read the intermediate
+   version files for cumulative code changes, not as a series of
+   deployment targets.
 4. Mechanical sweep (global, not per module): patterns a codemod or an
    automated migration handles — `attrs=` → direct attributes, `<tree>` →
    `<list>`, `t-esc`/`t-raw` → `t-out`, `groups_id` → `group_ids`,
-   `ir.model.access.csv` → `ir.access.csv`, `self._cr`/`_uid`/`_context` →
+   `ir.model.access.csv`/`ir.rule` → `ir.access.csv`, `ir.cron`
+   `numbercall`/`doall`, `Warning` → `UserError`/`ValidationError`,
+   `res.groups.category_id` → `privilege_id` when the standard mapping
+   applies, `self._cr`/`_uid`/`_context` →
    `self.env.*`, UoM/float helpers, `_sql_constraints`, `name_get`,
    `user_has_groups`, hook signatures, `res.config` getters — are
    estimated once for the whole codebase (tooling + review) and recorded

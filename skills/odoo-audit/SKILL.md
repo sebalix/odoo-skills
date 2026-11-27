@@ -178,6 +178,12 @@ odoo-audit/
   resource usage: unused dependencies and missing direct dependencies are in
   Bad points, and the CSV dependency graph still reflects the actual
   manifest (recommended cleanup is not pre-applied to the CSV).
+- Framework/base-class changes and one-to-one API renames are in Mechanical
+  migration notes, not Blocking points: `ir.model.access`/`ir.rule` →
+  `ir.access`, `ir.cron` `numbercall`/`doall`, `Warning` → `UserError`,
+  `self._cr`/`_uid`/`_context` → `self.env.*`, `SUPERUSER_ID`, UoM field
+  renames, `groups_id`, `attrs=`, `<tree>`. Only a lost behavior, a data
+  migration or a changed workflow stays blocking.
 - Every installed project module has a report; clean external/new
   dependency rows do not. External modules with a local patch/fork/vendor
   origin get an exception report, not a stub.
