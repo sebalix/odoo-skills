@@ -14,7 +14,7 @@ my_module/
 ├── hooks.py                 ← {pre,post}_init_hook / uninstall_hook entry points
 ├── models/                  ← one file per model, named after the model
 │   └── res_partner.py
-├── views/
+├── views/                   ← one file per model, named after the model
 │   └── res_partner.xml
 ├── security/
 │   ├── ir.model.access.csv  ← ACLs only
@@ -34,6 +34,8 @@ my_module/
 
 - One model per file in `models/`, file named after the model
   (`models/account_move.py` for `account.move`).
+- One view file per model in `views/`, named after the model
+  (`views/res_partner.xml` for `res.partner` views).
 - No loose `.py` or `.xml` files at module root — the sole exception is
   `hooks.py` (init/uninstall hook entry points, imported from
   `__init__.py`; see `data.md`); everything below the root is

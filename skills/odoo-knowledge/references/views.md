@@ -3,7 +3,8 @@
 Rules for writing and inheriting XML views (form, list, search)
 and qweb templates. Everything else (widget usage, view architecture
 patterns, template organization) follows standard Odoo practice: check
-core modules and `versions/<X>.md` when unsure.
+core modules and `versions/<X>.md` when unsure. View XML file
+organization (one file per model) is defined in `module-structure.md`.
 
 ## XPath / inheritance
 
