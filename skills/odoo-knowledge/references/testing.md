@@ -37,6 +37,42 @@ How Odoo tests should be organized and written.
 - Mock external services (HTTP, SMTP, ...): tests never reach the
   network.
 
+## Fake models in tests
+
+- Define test-only models (or test-only fields on an existing model) in
+  `tests/` (e.g. `tests/fake_models.py` or `tests/common.py`), never in
+  the module's `models/`; module code must not import them.
+- Prefer a dedicated test-only model inheriting the mixin under test over
+  extending a core model (`res.partner`, ...): its cleanup is a plain
+  registry removal, and it sidesteps the existing-model caveats below.
+- From 19.0 on, load them with the native registry API;
+  `odoo-test-helper` (the pre-19.0 solution) is incompatible with 19.0
+  and no longer needed:
+
+```python
+from odoo.orm.model_classes import add_to_registry
+
+@classmethod
+def setUpClass(cls):
+    super().setUpClass()
+    from .fake_models import FakeModel
+
+    add_to_registry(cls.registry, FakeModel)
+    cls.registry._setup_models__(cls.env.cr, [FakeModel._name])
+    cls.registry.init_models(
+        cls.env.cr, [FakeModel._name], {"models_to_check": True})
+    cls.addClassCleanup(cls.registry.__delitem__, FakeModel._name)
+```
+
+- Register after `super().setUpClass()` (the registry is in test mode
+  from there on) and always remove the model with `addClassCleanup` so
+  later test classes see a clean registry.
+- Adding test-only fields to an *existing* model: apply and revert the
+  change per test (`setUp`/`addCleanup`), not at class level — model
+  change validation runs before `tearDownClass` (odoo/odoo@de056cc) —
+  and restore the extended class's `_base_classes__` in the cleanup, as
+  core `test_orm` does.
+
 ## What to test
 
 - Business logic: computed values, constraint rejections, state
