@@ -251,6 +251,11 @@ Measure progress with the drop in `total`. `next_version` is global;
 resolve the actual target with `code_get_next_version_element` /
 `code_search_elements`.
 
+Creating a module (or model) timeline can **expand** the absent list:
+same-name elements previously matched through other modules' timelines
+surface once the module timeline exists. Re-snapshot after each
+module/model timeline before resolving further.
+
 ### Step 4 — resolve the absent elements
 
 1. Call `code_get_next_version_element` first. `state="available"` means
@@ -288,6 +293,11 @@ resolve the actual target with `code_get_next_version_element` /
   **confirmed** model timeline covers it: no extra timeline.
 - If the field/method name or target model changes, use
   `next_name`/`next_model`.
+- On branch-creation repos, a commit that only ADDs the element
+  ("[ADD] X (extracted from Y)") is valid per-element evidence when the
+  source module never existed on the target branch: the
+  "diff removes old + adds new" rule assumes the element was already
+  there.
 
 Detailed grouping, normalization, and false positives:
 `references/matching-heuristics.md` and
