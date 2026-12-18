@@ -22,3 +22,15 @@ organization (one file per model) is defined in `module-structure.md`.
   structural or non-translatable attributes, e.g.
   `t[contains(t[@t-set='url']/@t-value, '/my/tasks')]`,
   rather than matching the text of `t[t[@t-set='title'] = 'Tasks']`.
+
+## Inheritance discipline
+
+- A module extends a view only once.
+- Anchor the inheritance on a field `name` or another stable attribute,
+  never on a positional xpath (`//group[2]/field[3]`): the parent view
+  belongs to another module that reorders it freely.
+- Avoid `position="replace"`: it can raise
+  `Element ... cannot be located in parent view` in other views that
+  inherit the same element. When it is unavoidable, comment why and
+  give the view a `priority` greater than 100.
+- To hide an element, `invisible="1"` is usually enough.

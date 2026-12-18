@@ -11,9 +11,9 @@ Design principles:
 - **Skills = workflows**: task skills describe *when and how* to apply
   knowledge for a specific task. Knowledge itself lives only in
   `odoo-knowledge`.
-- **Versioned knowledge**: version-specific rules live in
-  `skills/odoo-knowledge/references/versions/`. Common-to-all-versions rules
-  live in the topic files.
+- **Versioned knowledge**: Old → New version delta tables live in
+  `skills/odoo-knowledge/references/versions/`; topic files hold the common
+  rules plus short version annotations pointing at the matching delta.
 
 ## Layout
 
@@ -113,7 +113,8 @@ or commit in them.
 
 1. Every rule is written once, in `skills/odoo-knowledge/references/`. If a
    skill needs it, the skill delegates to `odoo-knowledge`.
-2. Version-specific rules go in `references/versions/<X>.md`, never inline in
-   topic files.
+2. Version delta tables (Old → New) go in `references/versions/<X>.md`;
+   topic files may carry short version annotations pointing at the
+   matching delta.
 3. When a practice is learned (review finding, migration surprise, bug
    post-mortem), propose to record it in the matching reference file.

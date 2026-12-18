@@ -71,6 +71,16 @@ my_module/
   `custom_sale`, `custom_stock`, `custom_sale_stock`, ...
 - View xml_ids: `<model>_view_<type>` (`res_partner_view_form`); actions and
   menus follow the same pattern (`res_partner_action`, `res_partner_menu`).
+- A model with several actions: `<model>_action_<detail>`, a short lowercase
+  detail.
+- Security groups: name them after the functional area they cover
+  Pattern:
+  `group_<area>_<role>` (`group_stock_user`, `group_purchase_manager`,
+  `group_sale_manager`), the role being generally `user` or `manager`.
+- Record rules are bound to one model: `<model>_rule_<group>`
+  (`user`, `public`, `company`, ...).
+- Demo records: the id of the data record with a `_demo` suffix
+  (`res_users_not_a_real_user_demo`).
 - When extending another module's view, keep the original id; the view
   *name* may carry the "inherit" term.
 

@@ -78,13 +78,46 @@ def setUpClass(cls):
 - Business logic: computed values, constraint rejections, state
   transitions, business methods — never Odoo core itself.
 - Security: read/write attempts from a limited user (ACL and record rule
-  enforcement).
+  enforcement). How to run the step as the restricted user, and the
+  env/cache traps, are in `security.md`.
 - Regressions: every bug fix ships a test that fails without the fix.
 - Assert observable outcomes (field values, raised errors), not
   implementation details.
+
+## Tests that silently do not run
+
+- The test file is named `test_*.py` **and** is imported from
+  `tests/__init__.py`.
+- The test class is defined in that file: a class only imported into it
+  is skipped.
+- A test with a typo in its name, or without the `test_` prefix, never
+  runs — and nothing warns about it.
+
+## Avoid flaky tests
+
+A flaky test passes and fails on different runs without a code change —
+because of races, external services or non-deterministic behavior.
+
+- **SubTest pollution.** The transaction and the ORM cache are not reset
+  between subtests, and some decorators (such as `@users`) are
+  implemented with subtests. A test that creates a record with a fixed
+  login fails on the second run with a duplicate key.
+- **Dynamic dates.** Do not depend on `datetime.now()` or
+  `datetime.today()`. Fix the date (`@freeze_time` from `freezegun`); a
+  frozen Python clock does not move the time the cursor reports, so a
+  record created in a `TransactionCase` can keep the real time of the
+  test-class start in `create_date`/`write_date`. In 20.0,
+  `BaseCase.mock_datetime_and_now` freezes both.
+- **External services** are mocked (see Test data above): a slow or down
+  service must not fail the test. A test that must use the real service
+  (to detect an API change) is tagged `-standard` (skipped by default)
+  and `external`, and run separately with
+  `--test-tags=external,external_l10n`.
 
 ## Tours (JS)
 
 - A tour test only when the JS behavior itself is under test;
   server-side behavior belongs in normal tests.
 - One flow per tour; keep it minimal.
+- JS unit tests (Hoot, QUnit) and the tour step rules live in
+  `web-client.md`.

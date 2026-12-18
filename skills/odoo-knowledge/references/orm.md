@@ -20,6 +20,9 @@ modern core modules and `versions/` when unsure.
   `self._context`) are removed — see `versions/`.
 - Never mutate a context or environment in place: build a new one with
   `with_context()` / `with_user()` / `sudo()` and use that recordset.
+- Propagate context with `with_context(...)` and prefix the keys that are
+  specific to a module: a stray `default_<field>` in the context leaks
+  into unrelated `create` calls.
 
 ## Dates and datetimes
 
@@ -134,6 +137,56 @@ improvise here:
   requires an `inverse` (or `readonly=False`); the canonical way to force a
   recomputation is `env.add_to_compute(field, records)` followed by
   `env.flush_all()` — not a manual write.
+
+## Recordset and performance habits
+
+- A recordset is a boolean: write `if records:`, not
+  `if len(records) > 0:`. No record found is an empty recordset, never
+  `None` (`return self.env["library.book"]`); `env.ref(xmlid,
+  raise_if_not_found=False)` does return `None` — test it before use.
+- Do not read a non-relational field on a multi-record set (it raises):
+  iterate, `mapped`, or guard the single-record assumption with
+  `self.ensure_one()`.
+- `_order` ends with a field that is unique per record, usually `id`
+  (`sequence, id`, `date desc, id desc`): the ORM adds no tiebreaker, so
+  records equal on every `_order` field come back in whatever order
+  PostgreSQL picks — a paged list then shows a record on two pages and
+  none on another, and `records[0]` differs between runs. When records
+  come back in a random order, add the tiebreaker; do not change the
+  test so it stops reading the order.
+- A method that changes a state sets a fixed state, named by the method
+  (`action_confirm`) or with one method per direction
+  (`action_publish` / `action_unpublish`). No method reads the current
+  value to write its opposite: a double click or a retried call undoes
+  the first one. The rule is for new methods; an existing flip method
+  keeps its behavior.
+- `@api.onchange` only works in the UI form: never rely on it for data
+  integrity. Enforce invariants with `@api.constrains` or SQL
+  constraints, declared the way the version expects (`versions/`).
+- Batch the ORM calls: one `search`, `search_count`, `_read_group` or
+  `create` for the whole collection — an ORM call inside a loop is one
+  query per iteration. Iterate the recordset, or `browse` all the ids
+  at once, so the ORM prefetches each field for the whole set; a
+  `browse(id)` loop in Python defeats the prefetch.
+- Put conditions in the search domain, not in `filtered()` on the
+  result; pre-map results into a dict instead of nested loops, and use
+  a `set` for membership tests. A loop that only computes in memory on
+  fields already read is fine.
+- Do not read an x2many that can grow without bound over the life of
+  the record (messages, followers, logs) to count, test or slice it:
+  reading it loads every id and keeps it in cache, so the cost grows
+  with the age of the record — it passes the tests and degrades on old
+  databases. Ask the comodel instead: `search_count` to count, `search`
+  with a `limit` to take a few, `_read_group` for a count per record.
+  A small x2many (tags, term lines), or one the code needs whole
+  (copying a record with its lines), is read directly.
+- Delegation inheritance (`_inherits`) inherits fields, not methods:
+  avoid it when you can.
+- A method that another module overrides goes in its own small method;
+  do not split code for extension points that do not exist yet.
+- Never use `odoo.http.request` in models: it does not exist in crons,
+  RPC, tests or the shell. Pass what the model needs from the
+  controller.
 
 ## sudo
 

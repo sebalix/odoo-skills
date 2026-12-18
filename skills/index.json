@@ -9,7 +9,9 @@
         "references/data.md",
         "references/module-structure.md",
         "references/orm.md",
+        "references/python.md",
         "references/views.md",
+        "references/web-client.md",
         "references/security.md",
         "references/testing.md",
         "references/comments.md",
@@ -71,7 +73,8 @@
         "references/mca-tools.md",
         "references/method-matching.md",
         "scripts/batch_method_scan.py",
-        "scripts/method_scan.py"
+        "scripts/method_scan.py",
+        "scripts/verify_commit.py"
       ]
     }
   ]

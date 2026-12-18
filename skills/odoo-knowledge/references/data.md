@@ -5,6 +5,18 @@ from Odoo source code, because the source itself is inconsistent. Everything
 else (file formats, CSV conventions, demo data placement) follows standard
 Odoo practice: check existing modules when unsure.
 
+## Record format
+
+- Indent with four spaces.
+- In a `<record>`, put `id` before `model`. In a `<field>`, put `name`
+  first, then the value (in the tag or in `eval`), then the other
+  attributes (`widget`, `options`, ...) by importance.
+- Group the records by model; dependencies between actions, menus and
+  views may force another order.
+- A record of `ir.filters` sets `user_id` explicitly, so it is clear
+  whether the filter is personal or shared; `eval="False"` makes it
+  global.
+
 ## `noupdate` policy
 
 - Set `noupdate` at the level matching the records' lifecycle: on the
