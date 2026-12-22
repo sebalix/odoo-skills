@@ -10,12 +10,9 @@ Use `module_search(name=<module>)` and `module_get_details` to build the
 per-version existence map, then `code_list_absent_elements` for the
 source-side to-do list.
 
-- `module_list_versions` is a hint only: it can be empty for an existing
-  module, stop before the newest version, or return duplicate scans.
-- `module_get_details` is the primary authority, but it can return no
-  `modules` entry (empty or null) for an existing module (`repair` 20.0).
-  It returns one entry per repository; select the requested one.
-  Cross-check `module_search` and the code scan before concluding the
+- Tool gotchas (`module_list_versions` hints, `module_get_details`
+  empty entries, duplicate scans): canonical in `mca-tools.md`;
+  cross-check `module_search` and the code scan before concluding a
   module disappeared.
 - Record `last_scanned_commit` for every transition. The source at that
   commit is the reference when the local clone and the MCA disagree.
@@ -56,9 +53,9 @@ openupgrade_scripts/
             └── end-migration.py
 ```
 
-The `scripts/<module>` directory may be absent. In the checked-out
-repository the 20.0 branch had no `openupgrade_scripts/scripts` directory
-at all: only `apriori.py` is available for 19.0 -> 20.0.
+The `scripts/<module>` directory may be absent. The newest branch may
+have no `openupgrade_scripts/scripts` directory at all: only
+`apriori.py` is available for the last transition.
 
 ## 3. `apriori.py`
 
@@ -132,7 +129,7 @@ Extract the definitions with:
 ```bash
 branch=19.0; module=stock
 git -C <openupgrade> grep -nE \
-  'rename_fields|rename_columns|rename_models|rename_tables|rename_xmlids' \
+  'renam|delete_records_safely|_deleted' \
   "$branch" -- "openupgrade_scripts/scripts/$module"
 git -C <openupgrade> show \
   "$branch:openupgrade_scripts/scripts/$module/<version>/pre-migration.py" |
@@ -254,10 +251,6 @@ commit objects. When no local clone of the OCA repository exists (or the
 mount is read-only), verify through the GitHub REST API instead:
 
 ```bash
-# PR state and merge commit.
-curl -s "https://api.github.com/repos/OCA/<repo>/pulls/<number>" |
-  jq '{state, merged, merge_commit_sha, merged_at}'
-
 # Files and patches of a PR (migration scripts, apriori.py entries).
 curl -s "https://api.github.com/repos/OCA/<repo>/pulls/<number>/files?per_page=100" |
   jq -r '.[] | .filename, .patch'
@@ -275,7 +268,10 @@ diff removes/changes the old element and adds/changes the new one. On
 branch-creation repositories (e.g. OCA 19.0 branches created fresh) the
 source module never existed on the target branch, so the merge commit
 can list only `added` files; the add-only commit plus the explicit PR
-title/body is then valid per-element evidence. Compare the old-branch
+title/body is then valid per-element evidence.
+`scripts/verify_commit.py` can only verdict `partial` for such commits
+(the old-side file is absent at `sha^`); verify them manually via the PR
+title/body. Compare the old-branch
 file against the new-branch file via `raw.githubusercontent.com` to
 confirm the element mapping (identical or near-identical normalized
 bodies). Unauthenticated API calls are rate-limited (60 requests/hour);
@@ -283,14 +279,15 @@ the HTML pages via the web connector are the fallback.
 
 ### Newest branch without scripts
 
-The 20.0 branch may have no `scripts/<module>` at all. Do not skip the
+The newest branch may have no `scripts/<module>` at all. Do not skip the
 transition; use git and the target source. `apriori.py` plus the MCA diff
 are the starting point.
 
 ## 7. Source relevance
 
 An OpenUpgrade link is evidence only when the cited file documents the
-element itself.
+element itself. One strong element-specific source beats several
+transition-level links.
 
 | Element | Valid evidence |
 |---|---|

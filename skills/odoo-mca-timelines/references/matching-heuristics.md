@@ -36,9 +36,8 @@ full XML ID as the key (`name` in the absent list, `xml_id` in
 `code_search_elements`), not the display `name`; map it to
 `{data_type, noupdate, is_override}`. This makes it cheap to separate
 structural records from population data and large mechanical sets (e.g.
-the 2,813 `l10n_fr` chart/report records, or the 360 demo analytic lines
-in `hr_timesheet`). Do not create hundreds of mechanical links: require
-element-specific evidence per record.
+hundreds of chart/report records or demo lines). Do not create hundreds of
+mechanical links: require element-specific evidence per record.
 
 Then page through target candidates per `(version, module,
 element_type)` with `code_search_elements`, scoped to the modules/models
@@ -161,9 +160,13 @@ Field code:
 Method code:
 
 - parse the exact `last_scanned_commit` trees, not branch HEAD;
-- use `ast.unparse` on the function node and replace the method name with
-  `<NAME>` (comments are folded, docstrings remain);
-- collapse whitespace;
+- use `ast.unparse` on the function node and replace the method name and
+  its `self`/`cls`-rooted recursive references (`self.old()`,
+  `cls.old()`, `self.env['x'].old()`) with `<NAME>`; leave bare globals,
+  other-rooted attributes (`other.old()`) and mid-chain calls
+  (`self.get_x().old()`) untouched (comments are folded, docstrings
+  remain);
+- strip trailing whitespace per line (as `method_scan.py` does);
 - compare the resulting strings;
 - classify as `exact` (identical, unique target), `similar` (>= 0.92),
   `weak` (>= 0.80) or `no_match`; see `method-matching.md` and
@@ -176,8 +179,10 @@ Data JSON:
 - compare the remaining JSON.
 
 A field definition includes the field name, so replace it before
-comparing. A method body may call itself, so replace all occurrences of
-the method name.
+comparing. A method body may call itself, so replace recursive
+self-references rooted at `self`/`cls` with `<NAME>`; do not replace
+bare globals, other-rooted attributes or mid-chain calls
+(`self.get_x().old()`) — that can manufacture false `exact` matches.
 
 ## 6. Validate data models
 
@@ -213,13 +218,13 @@ rather than matching it against a new record.
 |---|---|---|
 | explicit OpenUpgrade rename, or a commit whose diff renames/replaces the exact element | `[HIGHLY-CONFIDENT]` | confirmed |
 | identical normalized code/data, unique match, meaningful name relation | `[HIGHLY-CONFIDENT]` | confirmed |
-| data follows an explicit model rename | `[HIGHLY-CONFIDENT]` | confirmed |
+| data follows an explicit model rename (group/permissions unchanged) | `[HIGHLY-CONFIDENT]` | confirmed |
 | secondary source of a merge (partial target) | `[LESS-CONFIDENT]` | draft |
 | fields: code similarity >= 0.85 | `[LESS-CONFIDENT]` | draft |
-| methods: code similarity >= 0.92 | `[LESS-CONFIDENT]` | draft |
+| methods: code similarity >= 0.92 with a meaningful name relation | `[LESS-CONFIDENT]` | draft |
 | data: JSON similarity >= 0.90 | `[LESS-CONFIDENT]` | draft |
 | exact body but unrelated name, no commit | report only | none |
-| candidate name already exists in the source version | `[HIGHLY-CONFIDENT]` with a semantic commit, otherwise report | confirmed only with a commit |
+| candidate name already exists in the source version | report only, or `[HIGHLY-CONFIDENT]` with a semantic commit | confirmed only with a commit |
 | low view XML similarity | `[LESS-CONFIDENT]` or report only | draft |
 
 For methods, a trivial one-liner (`return True/False`, `pass`), a parallel
@@ -238,18 +243,8 @@ Create the timeline with `confirm=True` for a `[HIGHLY-CONFIDENT]` match
 and as a draft for a `[LESS-CONFIDENT]` one. A source must document the
 element itself, not just the transition: never cite `apriori.py` or
 `upgrade_analysis.txt` on a method timeline (see `evidence-sources.md`).
-In the HTML note, explain the score or the reason,
-then use a bulleted `Source:` section with one full URL per bullet:
-
-```html
-<p>[HIGHLY-CONFIDENT] ...</p><p>Source:</p><ul>
-  <li><a href="<ODOO_COMMIT_URL>"><ODOO_COMMIT_URL></a></li>
-  <li><a href="<OPENUPGRADE_URL>"><OPENUPGRADE_URL></a></li>
-</ul>
-```
-
-Use the `<ul><li>` form documented by the tool. Read the note back after
-creating the timeline.
+Note format (HTML, `<code>` terms, `<p>Source:</p><ul>` bullets, read
+back after creation): canonical in `mca-tools.md`.
 
 A related semantic commit is not a rename commit. If the OpenUpgrade
 migration script already gives the exact old/new field, cite it; add a

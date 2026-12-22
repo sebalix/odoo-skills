@@ -4,7 +4,10 @@
 The Odoo MCA does not get method evidence from OpenUpgrade: `apriori.py`
 and `upgrade_analysis.txt` never list methods. This script classifies an
 absent-method list by comparing normalized method bodies parsed from the
-exact MCA scan commits.
+exact MCA scan commits. Normalization renames the def line and recursive
+self-references rooted at `self`/`cls` (`self.old()`, `cls.old()`,
+`self.env['x'].old()`) to `<NAME>`; bare globals and attributes rooted at
+other objects are left untouched.
 
 Usage:
   python3 method_scan.py \
@@ -25,7 +28,8 @@ Optional model moves (confirmed MCA model timelines):
   {"old.model": "new.model"}
   {"old.model": {"next_module": "target_module", "next_model": "new.model"}}
 
-Optional scan-commit overrides for target modules:
+Optional scan-commit overrides for cross-module targets, passed as a
+JSON file with `--target-commits` (alias: `--commits`):
 
   {"analytic": {"16.0": "<sha>"}, "stock": {"15.0": "<sha>"}}
 
@@ -44,8 +48,13 @@ Cross-model and cross-module searches:
                                        (advisory; confirm only with a commit
                                        that documents the replacement)
 
-The output contains a summary and the exact/similar/weak candidates. Use
-`--include-no-match` to also emit the no_match records for reporting.
+The output contains a summary (counting every status) plus records for
+the exact/exact_unrelated_name/target_exists_in_source/similar/ambiguous
+candidates; `weak` records require `--include-weak` and `no_match`
+records require `--include-no-match`. `model_removed` /
+`extension_model_removed` records carry identity fields only, and
+`no_candidate` / `source_not_parsed` appear only in the summary counts.
+See references/method-matching.md for the full status table.
 """
 
 from __future__ import annotations
@@ -54,12 +63,13 @@ import argparse
 import ast
 import copy
 import difflib
+import hashlib
 import json
 import os
 import shutil
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 
 GENERIC = {
     "create",
@@ -141,6 +151,68 @@ def ensure_tree(repo: str, module: str, version: str, commit: str, base: str) ->
     return dest
 
 
+def parse_code_hash() -> str:
+    """Hash of this file's code, embedded in the parse-cache key.
+
+    Any change to the parsing/normalization code changes the hash, so
+    stale parse caches are invalidated automatically instead of relying
+    on a manual cache-version suffix.
+    """
+    try:
+        with open(__file__, "rb") as handle:
+            return hashlib.sha256(handle.read()).hexdigest()[:12]
+    except OSError:
+        return "nohash"
+
+
+class SelfCallRenamer(ast.NodeTransformer):
+    """Rename recursive references to a method's own name to <NAME>.
+
+    Only Attribute nodes whose value chain roots at `self` or `cls` are
+    renamed: `self.old_name()`, `cls.old_name()`, and chains such as
+    `self.env['x'].old_name()`. Bare Name nodes (module-level globals
+    sharing the method name) and attributes rooted at other objects
+    (`other.old_name()`) are left untouched: renaming those can
+    manufacture false `exact` matches, and confirmed timelines are
+    one-way, so false positives are strictly worse than false negatives.
+    The def line is renamed separately in normalize_function.
+    """
+
+    def __init__(self, old_name: str) -> None:
+        self.old_name = old_name
+
+    @staticmethod
+    def _roots_at_self_or_cls(node: ast.AST) -> bool:
+        """True when the Attribute/Subscript value chain roots at self/cls."""
+        while isinstance(node, (ast.Attribute, ast.Subscript)):
+            node = node.value
+        return isinstance(node, ast.Name) and node.id in ("self", "cls")
+
+    def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
+        if node.attr == self.old_name and self._roots_at_self_or_cls(
+            node.value
+        ):
+            node.attr = "<NAME>"
+        self.generic_visit(node)
+        return node
+
+
+def normalize_function(
+    function: ast.FunctionDef | ast.AsyncFunctionDef,
+) -> tuple[str, str] | None:
+    """Return (normalized body, args string) for a method, or None."""
+    copy_function = copy.deepcopy(function)
+    copy_function.name = "<NAME>"
+    copy_function = SelfCallRenamer(function.name).visit(copy_function)
+    try:
+        body = ast.unparse(copy_function)
+        args = ast.unparse(function.args)
+    except Exception:
+        return None
+    body = "\n".join(line.rstrip() for line in body.splitlines())
+    return body, args
+
+
 def parse_tree(
     repo: str,
     module: str,
@@ -151,8 +223,12 @@ def parse_tree(
 ) -> dict[tuple[str, str], list[dict]]:
     """Return {(model, method_name): [definition, ...]} for one module tree."""
     safe_commit = commit.replace("/", "_").replace(":", "_")
-    # v2 adds the `owned` flag (True when the class declares _name).
-    cache_file = os.path.join(cache, f"{module}__{version}__{safe_commit}__v2.json")
+    # The cache key embeds a hash of this file's code: any parsing or
+    # normalization change invalidates stale caches automatically.
+    cache_file = os.path.join(
+        cache,
+        f"{module}__{version}__{safe_commit}__{parse_code_hash()}.json",
+    )
     if os.path.exists(cache_file):
         with open(cache_file, encoding="utf-8") as handle:
             raw = json.load(handle)
@@ -208,14 +284,10 @@ def parse_tree(
                         function, (ast.FunctionDef, ast.AsyncFunctionDef)
                     ):
                         continue
-                    copy_function = copy.deepcopy(function)
-                    copy_function.name = "<NAME>"
-                    try:
-                        body = ast.unparse(copy_function)
-                        args = ast.unparse(function.args)
-                    except Exception:
+                    normalized = normalize_function(function)
+                    if normalized is None:
                         continue
-                    body = "\n".join(line.rstrip() for line in body.splitlines())
+                    body, args = normalized
                     for model in models:
                         result[(model, function.name)].append(
                             {
@@ -235,6 +307,26 @@ def parse_tree(
 
 def ratio(left: str, right: str) -> float:
     return difflib.SequenceMatcher(None, left, right).ratio()
+
+
+def body_upper_bound(
+    source_counter: Counter,
+    source_len: int,
+    target_counter: Counter,
+    target_len: int,
+) -> float:
+    """Upper bound of ratio() between two method bodies.
+
+    SequenceMatcher matches non-overlapping equal blocks, so the matched
+    character count cannot exceed the multiset (Counter) intersection of
+    the two bodies. Used to pre-filter candidates before the expensive
+    full body comparison: a candidate below the bound can never reach
+    the classification thresholds.
+    """
+    if not source_len or not target_len:
+        return 1.0 if source_len == target_len else 0.0
+    common = sum((source_counter & target_counter).values())
+    return 2.0 * common / (source_len + target_len)
 
 
 def load_absent(path: str) -> list[dict]:
@@ -305,8 +397,13 @@ def main() -> int:
     )
     parser.add_argument("--model-map", help="Optional model rename map JSON")
     parser.add_argument(
+        "--target-commits",
         "--commits",
-        help="Optional JSON {module: {version: commit}} for cross-module targets",
+        dest="target_commits",
+        help=(
+            "Optional JSON file {module: {version: commit}} with scan"
+            " commits for cross-module target modules (alias: --commits)"
+        ),
     )
     parser.add_argument(
         "--search-modules",
@@ -346,6 +443,18 @@ def main() -> int:
     parser.add_argument("--min-ratio", type=float, default=0.92)
     parser.add_argument("--weak-ratio", type=float, default=0.80)
     parser.add_argument(
+        "--prefilter-ratio",
+        type=float,
+        default=None,
+        help=(
+            "Skip the expensive body comparison for candidates whose"
+            " provable upper bound on the body ratio is below this value"
+            " (default: --weak-ratio; 0 disables the pre-filter and"
+            " restores the exhaustive comparison; values above"
+            " --weak-ratio can change classifications)"
+        ),
+    )
+    parser.add_argument(
         "--include-weak",
         action="store_true",
         help="Emit weak candidates (>= weak-ratio, < min-ratio)",
@@ -379,7 +488,7 @@ def main() -> int:
 
     source_commit = args.source_commit or args.source_version
     target_commit = args.target_commit or args.target_version
-    commits = load_json(args.commits)
+    target_commits = load_json(args.target_commits)
     model_map = load_json(args.model_map)
     methods = load_absent(args.absent_methods)
 
@@ -393,6 +502,33 @@ def main() -> int:
             )
         return parsed[key]
 
+    inventories: dict[tuple[str, str, str], list[tuple]] = {}
+    model_sets: dict[tuple[str, str, str], set[str]] = {}
+
+    def get_inventory(module: str, version: str, commit: str) -> tuple[list, set]:
+        """Flat candidate inventory and model set for one parsed tree.
+
+        Built once per (module, version, commit). Each inventory entry
+        is (model, name, definition, body Counter, body length) so the
+        per-method pre-filter stays cheap.
+        """
+        key = (module, version, commit)
+        if key not in inventories:
+            parsed_module = get_parsed(module, version, commit)
+            inventories[key] = [
+                (
+                    model,
+                    name,
+                    definition,
+                    Counter(definition["body"]),
+                    len(definition["body"]),
+                )
+                for (model, name), definitions in parsed_module.items()
+                for definition in definitions
+            ]
+            model_sets[key] = {model for model, _ in parsed_module}
+        return inventories[key], model_sets[key]
+
     source = get_parsed(args.module, args.source_version, source_commit)
     summary: dict[str, int] = defaultdict(int)
     records = []
@@ -403,6 +539,10 @@ def main() -> int:
         if item.strip()
     ]
 
+    prefilter = (
+        args.weak_ratio if args.prefilter_ratio is None else args.prefilter_ratio
+    )
+
     for method in methods:
         model = method["model"]
         name = method["name"]
@@ -410,6 +550,10 @@ def main() -> int:
         if not source_defs:
             summary["source_not_parsed"] += 1
             continue
+        source_counters = [
+            (Counter(definition["body"]), len(definition["body"]))
+            for definition in source_defs
+        ]
 
         target_module, target_model = resolve_model(model_map, model)
         target_module = target_module or args.module
@@ -417,7 +561,7 @@ def main() -> int:
             target_commit_for_module = target_commit
         else:
             target_commit_for_module = (
-                commits.get(target_module, {}).get(args.target_version)
+                target_commits.get(target_module, {}).get(args.target_version)
                 or args.target_version
             )
         target = get_parsed(
@@ -444,26 +588,21 @@ def main() -> int:
             )
             continue
 
-        target_contexts = [(target_module, target)]
+        target_contexts = [(target_module, target_commit_for_module)]
         for extra_module in extra_modules:
             if extra_module == target_module:
                 continue
             extra_commit = (
-                commits.get(extra_module, {}).get(args.target_version)
+                target_commits.get(extra_module, {}).get(args.target_version)
                 or args.target_version
             )
-            target_contexts.append(
-                (
-                    extra_module,
-                    get_parsed(extra_module, args.target_version, extra_commit),
-                )
-            )
+            target_contexts.append((extra_module, extra_commit))
         context_models = [
-            (module, parsed_module, {key[0] for key in parsed_module})
-            for module, parsed_module in target_contexts
+            (module, get_inventory(module, args.target_version, commit))
+            for module, commit in target_contexts
         ]
 
-        if not any(target_model in models for _, _, models in context_models):
+        if not any(target_model in models for _, (_, models) in context_models):
             status = (
                 "extension_model_removed"
                 if all(not item.get("owned", True) for item in source_defs)
@@ -484,63 +623,78 @@ def main() -> int:
             continue
 
         candidates = []
-        for candidate_module, parsed_module, _ in context_models:
-            for (candidate_model, candidate_name), definitions in parsed_module.items():
+        candidate_count = 0
+        for candidate_module, (inventory, _) in context_models:
+            candidate_commit = (
+                target_commit_for_module
+                if candidate_module == target_module
+                else (
+                    target_commits.get(candidate_module, {}).get(
+                        args.target_version
+                    )
+                    or args.target_version
+                )
+            )
+            for (
+                candidate_model,
+                candidate_name,
+                definition,
+                target_counter,
+                target_len,
+            ) in inventory:
                 if candidate_model != target_model and not args.search_all_models:
                     continue
-                for definition in definitions:
-                    best_body = 0.0
-                    best_args = 0.0
-                    best_source = None
-                    for source_definition in source_defs:
-                        body_ratio = ratio(
-                            source_definition["body"], definition["body"]
-                        )
-                        args_ratio = ratio(
-                            source_definition["args"], definition["args"]
-                        )
-                        if body_ratio > best_body or (
-                            body_ratio == best_body and args_ratio > best_args
-                        ):
-                            best_body = body_ratio
-                            best_args = args_ratio
-                            best_source = source_definition
-                    candidate_commit = (
-                        target_commit_for_module
-                        if candidate_module == target_module
-                        else (
-                            commits.get(candidate_module, {}).get(
-                                args.target_version
-                            )
-                            or args.target_version
-                        )
+                candidate_count += 1
+                if prefilter and not any(
+                    body_upper_bound(
+                        source_counter, source_len, target_counter, target_len
                     )
-                    candidates.append(
-                        {
-                            "candidate_module": candidate_module,
-                            "candidate_model": candidate_model,
-                            "target_name": candidate_name,
-                            "target_file": definition["file"],
-                            "target_line": definition["line"],
-                            "target_args": definition["args"],
-                            "body_ratio": round(best_body, 4),
-                            "args_ratio": round(best_args, 4),
-                            "name_ratio": round(ratio(name, candidate_name), 4),
-                            "source_file": best_source["file"]
-                            if best_source
-                            else None,
-                            "source_line": best_source["line"]
-                            if best_source
-                            else None,
-                            "target_url": source_url(
-                                args.github_repo,
-                                args.target_ref or candidate_commit,
-                                definition["file"],
-                                definition["line"],
-                                not args.no_url,
-                            ),
-                        }
+                    >= prefilter
+                    for source_counter, source_len in source_counters
+                ):
+                    continue
+                best_body = 0.0
+                best_args = 0.0
+                best_source = None
+                for source_definition in source_defs:
+                    body_ratio = ratio(
+                        source_definition["body"], definition["body"]
                     )
+                    args_ratio = ratio(
+                        source_definition["args"], definition["args"]
+                    )
+                    if body_ratio > best_body or (
+                        body_ratio == best_body and args_ratio > best_args
+                    ):
+                        best_body = body_ratio
+                        best_args = args_ratio
+                        best_source = source_definition
+                candidates.append(
+                    {
+                        "candidate_module": candidate_module,
+                        "candidate_model": candidate_model,
+                        "target_name": candidate_name,
+                        "target_file": definition["file"],
+                        "target_line": definition["line"],
+                        "target_args": definition["args"],
+                        "body_ratio": round(best_body, 4),
+                        "args_ratio": round(best_args, 4),
+                        "name_ratio": round(ratio(name, candidate_name), 4),
+                        "source_file": best_source["file"]
+                        if best_source
+                        else None,
+                        "source_line": best_source["line"]
+                        if best_source
+                        else None,
+                        "target_url": source_url(
+                            args.github_repo,
+                            args.target_ref or candidate_commit,
+                            definition["file"],
+                            definition["line"],
+                            not args.no_url,
+                        ),
+                    }
+                )
 
         candidates.sort(
             key=lambda item: (item["body_ratio"], item["name_ratio"]),
@@ -548,7 +702,27 @@ def main() -> int:
         )
         top = candidates[:3]
         if not top:
-            summary["no_candidate"] += 1
+            if candidate_count:
+                # Every candidate was removed by the pre-filter: all body
+                # ratios are provably below the pre-filter threshold, so
+                # the exhaustive comparison would also classify no_match.
+                summary["no_match"] += 1
+                if args.include_no_match:
+                    records.append(
+                        {
+                            "module": args.module,
+                            "version": args.source_version,
+                            "model": model,
+                            "name": name,
+                            "target_module": target_module,
+                            "target_model": target_model,
+                            "status": "no_match",
+                            "candidates": [],
+                            "prefiltered": True,
+                        }
+                    )
+            else:
+                summary["no_candidate"] += 1
             continue
 
         best = top[0]
@@ -573,7 +747,20 @@ def main() -> int:
             else:
                 status = "exact"
         elif best["body_ratio"] >= args.min_ratio:
-            status = "similar"
+            # references/method-matching.md requires a unique best
+            # candidate for "similar": no other target within 0.02 of the
+            # best body ratio. Multi-candidate cases reuse the existing
+            # "ambiguous" status.
+            near_targets = {
+                (
+                    candidate["candidate_module"],
+                    candidate["candidate_model"],
+                    candidate["target_name"],
+                )
+                for candidate in candidates
+                if candidate["body_ratio"] >= best["body_ratio"] - 0.02
+            }
+            status = "ambiguous" if len(near_targets) > 1 else "similar"
         elif best["body_ratio"] >= args.weak_ratio:
             status = "weak"
         else:

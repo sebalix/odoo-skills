@@ -51,11 +51,8 @@ at 18.0, and the note states the target version and the repository move.
 Cite the target-branch PR first, then the migration commit and both
 module trees.
 
-When the source module disappears several versions before the target is
-first scanned, the same rule applies, but confirm only if the rename is
-explicit (target-branch PR/commit, apriori entry or migration script) and
-state the MCA scan gap in the note. Otherwise keep the timeline as a
-draft.
+Scan-gap and confirmation rules: `audit-report.md` §2 (Module timeline
+checks) and `evidence-sources.md` §1.
 
 ## Add-only merge commit on a branch-creation repo
 
@@ -174,68 +171,9 @@ inheritance. Re-search the exact model/name in the MCA; for example
 `_sms_get_number_fields` was reported as `sms/base` while the MCA target
 is `sms/mail.thread.phone`.
 
-## Population data sets
+## Population and structural data policy
 
-Report these as one dataset, no per-record timelines:
+Canonical policy (population/reference datasets vs per-record structural
+timelines): `matching-heuristics.md` §1 and §9; report format:
+`audit-report.md` §6.
 
-- `l10n_fr` 17.0 -> 18.0: 2,813 chart-template/report records moving to
-  `l10n_fr_account`.
-- country/state/language/currency rows moved from `l10n_*` to `base`.
-- chart templates, tax/report population lines.
-- large mechanical sets without element-specific evidence (e.g. 360 demo
-  `account.analytic.line` records in `hr_timesheet`, 150 in
-  `sale_timesheet`).
-
-## Structural data timelines
-
-Per-record timelines are appropriate when there is element-specific
-evidence:
-
-- ACLs/rules, including `ir.model.access`/`ir.rule` -> `ir.access`
-  conversions, because custom modules override them;
-- menus, actions, views/report templates, groups, payment
-  methods/providers;
-- UoM records and categories (`uom.uom`, `uom.category`): custom modules
-  extend them, and the 19.0 UoM refactor renames/removes many of them;
-- demo records (real XML IDs, occasionally referenced by custom demo
-  modules);
-- `noupdate` records with explicit rename/move evidence.
-
-## Apriori key quirk
-
-The 16.0 `merged_modules` contains `"gift_card "` with a trailing space.
-Strip keys before lookup, or the `gift_card` -> `loyalty` merge is missed.
-
-## Dry-run decisions (19.0 -> 20.0)
-
-`phone_validation`:
-
-- `phone_validation.access_phone_blacklist_all` is part of the 20.0
-  `ir.model.access` -> `ir.access` conversion: create the per-record
-  timeline when the mapping is explicit (custom modules may override it).
-- `_phone_sanitized_search_index_exists` and
-  `_onchange_phone_validation` are removed with no successor: report, no
-  method timeline. The scanner labelled the latter `model_removed` even
-  though `phone_validation/res.partner` still exists as an extension;
-  verify the model in the MCA before trusting that status.
-
-`calendar`:
-
-- `res.users.settings.calendar_default_privacy` ->
-  `calendar.calendar.calendar_default_privacy` is an explicit cross-model
-  move (commit `c03c3502040d`: “field was moved from user_settings to the
-  individual calendars”). Confirmed.
-- `res.users.calendar_default_privacy` is the computed proxy over the
-  settings field: same target, draft (secondary source).
-- `calendar.filters.partner_checked` is removed (commit
-  `8b031fa8ba06`); `active` already existed and is not a rename.
-- `calendar.event.activity_ids` is still provided by
-  `mail.activity.mixin` in 20.0; the calendar element is an extension
-  removal, not a field removal.
-- `calendar.popover.delete.wizard.delete` -> `requested_action` is not a
-  rename (different selection values); report.
-- The provider-config fields/methods/ACLs/views are covered by the
-  confirmed model removal; create per-record ACL/view timelines only when
-  the evidence is element-specific, otherwise report the set.
-- The delete-wizard ACL/view/action changes are explicit in commit
-  `2a9413ea4def`; per-record timelines may be created for them.

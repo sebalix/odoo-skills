@@ -19,7 +19,8 @@ model, a wizard or a feature. Classify first, compare second, create last.
   (`element_type="method"`, `timeline_state="none"`), as JSON: a list of
   `{model, name}` or the tool's `{elements: [...]}` payload.
 - Optionally a model map for confirmed model moves:
-  `{"old.model": {"next_module": "target_module", "next_model": "new.model"}}`.
+  `{"old.model": {"next_module": "target_module", "next_model": "new.model"}}`
+  (the shorthand `{"old.model": "new.model"}` is also accepted).
   The map is keyed by model name and applies to the module being scanned.
 
 ## Exporting absent methods for the helper scripts
@@ -38,8 +39,12 @@ Content-Type: application/json
  "params":{"name":"code_list_absent_elements",
            "arguments":{"module":"payment","version":"15.0",
                         "repository":"odoo/odoo",
-                        "element_type":"method","limit":1000}}}
+                        "element_type":"method","limit":500,
+                        "offset":0}}}
 ```
+
+Page with `offset` until `total` is reached (page-size defaults:
+`mca-tools.md`).
 
 Skip transitions where the module does not exist in the target version
 (module rename/merge); the module timeline covers those. Keep the exact
@@ -47,9 +52,11 @@ Skip transitions where the module does not exist in the target version
 `git archive` when the local clone lacks the scan commit.
 
 `batch_method_scan.py` writes one `<module>_<source>_<target>.json` per
-transition plus a `batch_summary.json` that contains only the per-transition
-`out` path and status counts. The candidates are in the per-transition
-files, not in `batch_summary.json`.
+transition plus a `batch_summary.json` with per-transition module,
+source/target, `out` path, status counts, a merged total and a failures
+count (failure entries carry an `error` instead of `out`/status counts).
+The candidates are in the per-transition files, not in
+`batch_summary.json`.
 
 ## Step 1 — classify by model
 
@@ -92,13 +99,11 @@ reporting it: the target module may still define the model as an
 `phone_validation/res.partner` at 20.0). The method may still be truly
 removed, but the status label is not authoritative.
 
-When the source model is renamed or merged, resolve the target model in
-the source module first. If it exists there, use it; only fall back to the
-base model when the source module has no target element and the source is
-not an extension. A non-empty `inherit` (`code_get_element_details`)
-makes the same-module rule mandatory; an extension with no same-module
-target is an extension removal or a review. The same rule applies to the
-method's `next_model` in a timeline.
+When the source model is renamed or merged, run the pre-confirm
+same-module gate (`audit-report.md` §1): a non-empty `inherit` makes the
+same-module rule mandatory; an extension with no same-module target is an
+extension removal or a review. The same rule applies to the method's
+`next_model` in a timeline.
 
 ## Step 2 — parse the exact scanned trees
 
@@ -114,7 +119,9 @@ Parse each Python file with `ast`:
 - walk top-level `ClassDef` nodes;
 - read `_name` and `_inherit` to map the class to one or more models;
 - collect `FunctionDef`/`AsyncFunctionDef` at class level;
-- record file, line and the function AST.
+- record file, line and the function AST;
+- skip `tests/`, `i18n/`, `static/`, `__pycache__` and `__init__.py`
+  (a method living there surfaces as `source_not_parsed`).
 
 Branch HEAD can contain later changes; it will produce false matches and
 false misses.
@@ -123,11 +130,21 @@ false misses.
 
 For each method:
 
-1. Deep-copy the function node and set its name to `<NAME>`.
+1. Deep-copy the function node, set its name to `<NAME>`, and rename
+   recursive self-references rooted at `self`/`cls` — `self.old()`,
+   `cls.old()`, and chains like `self.env['x'].old()` — to `<NAME>`.
+   Do NOT rename bare `Name` occurrences (module-level globals sharing
+   the method name) or attributes rooted at other objects
+   (`other.old()`): renaming those manufactures false `exact` matches
+   (empirically confirmed), and confirmed timelines are one-way, so
+   false positives are strictly worse than false negatives. Calls in
+   the middle of a chain (`self.get_x().old()`) are not renamed.
 2. Serialize with `ast.unparse` so formatting and comments are folded.
-3. Collapse trailing whitespace.
-4. Compare against every target method on the same target model with
-   `difflib.SequenceMatcher`.
+3. Strip trailing whitespace per line.
+4. Compare against target methods on the same target model with
+   `difflib.SequenceMatcher`; candidates are pre-filtered by a provable
+   upper bound on the ratio (default `--weak-ratio`, see
+   `--prefilter-ratio`) before the full comparison.
 5. Keep the best candidate by body ratio, then by name ratio.
 
 A method can be defined in several classes/files (inheritance). Compare
@@ -138,7 +155,7 @@ one.
 
 | Status | Rule | Action |
 |---|---|---|
-| `exact` | body ratio >= 0.999, unique target, **and** a meaningful name relation or explicit commit | `[HIGHLY-CONFIDENT]`, create confirmed |
+| `exact` | body ratio >= 0.999, unique target (scanner status; name ratio >= `--min-name-ratio`) | `[HIGHLY-CONFIDENT]`, create confirmed only with a meaningful name relation or an explicit commit |
 | `exact_unrelated_name` | body ratio >= 0.999 but name ratio below the threshold | report/review; confirm only with a commit |
 | `target_exists_in_source` | the candidate name already exists in the source version | review; confirm only with a commit that documents the semantic replacement |
 | `similar` | body ratio >= 0.92 | `[LESS-CONFIDENT]`, create draft |
@@ -147,13 +164,14 @@ one.
 | `model_removed` | target module no longer defines the model and the source owned it | report only |
 | `extension_model_removed` | target module no longer defines the model, but the source definitions are `_inherit` extensions | report the extension removal |
 | `same_name_exists` | target method with the same name exists | MCA scan/identity gap; do not create |
-| `ambiguous` | several target names share a >= 0.999 body | report; inspect manually |
+| `ambiguous` | several targets share a >= 0.999 body, or a second target is within 0.02 of the best ratio at the `similar` level | report; inspect manually |
 | `no_candidate` | target model has no methods at all | report only |
 | `source_not_parsed` | source definition not found by the parser | report and inspect manually |
 
 `exact` is not enough on its own: see the false-positive guards below.
-For `similar`, require a unique best candidate (no other target within
-0.02 of the best body ratio) and a meaningful name relation; otherwise
+For `similar`, the scanner enforces a unique best candidate (no other
+target within 0.02 of the best body ratio, else `ambiguous`); a
+meaningful name relation remains a manual review criterion — otherwise
 report instead of drafting.
 
 ## Step 5 — false-positive guards
@@ -232,7 +250,9 @@ Before `code_create_timeline`:
 
 ## Helper script
 
-`scripts/method_scan.py` implements steps 1–4:
+`scripts/method_scan.py` implements steps 2–4 plus Step 1's
+model-existence labels (`model_removed` etc. — advisory, verify with
+`code_get_element_details`):
 
 ```bash
 python3 scripts/method_scan.py \
@@ -256,10 +276,18 @@ writes its own JSON, and the tree cache can grow to hundreds of MB
 Optional:
 
 - `--model-map /tmp/models.json` for confirmed model moves;
-- `--commits /tmp/commits.json` for target modules whose scan commit
-  differs from the branch name (`{"module": {"version": "sha"}}`);
-- `--min-ratio 0.92` (default) and `--include-weak`;
-- `--cache-dir /tmp/mca-method-cache` to reuse parsed trees;
+- `--target-commits /tmp/commits.json` (alias `--commits`) for target
+  modules whose scan commit differs from the branch name
+  (`{"module": {"version": "sha"}}`);
+- `--min-ratio 0.92` (default), `--weak-ratio`, `--include-weak` and
+  `--include-no-match`;
+- `--prefilter-ratio` (default = `--weak-ratio`; `0` = exhaustive) skips
+  candidates provably below the threshold before the full body
+  comparison; `no_match` records may then carry `"prefiltered": true`
+  with an empty candidates list;
+- `--cache-dir /tmp/odoo-mca-method-cache` to reuse parsed trees; the
+  cache key embeds a hash of the scanner code, so scanner updates
+  auto-invalidate old caches;
 - `--github-repo odoo/odoo` and `--target-ref` to emit source URLs;
 - `--search-all-models` to also compare against other models in the
   target module (cross-model moves such as
@@ -291,35 +319,30 @@ one go. It reads a JSON config:
 }
 ```
 
+`scan_commits` is optional (fallback: the version ref, like standalone
+`method_scan.py`); per-transition `source_commit`/`target_commit`
+overrides are also accepted. A `target_commits` key (legacy alias
+`commits`) points to a JSON file of cross-module target commits,
+forwarded as `--target-commits`.
+
 ```bash
 python3 scripts/batch_method_scan.py --config /tmp/method_batch.json
 ```
 
-The script outputs `exact`, `exact_unrelated_name`,
-`target_exists_in_source`, `similar`, `weak`, `no_match`,
-`model_removed`, `extension_model_removed`, `same_name_exists`,
-`ambiguous`, `no_candidate` and `source_not_parsed` records with the
-source/target file, line, body ratio, signature ratio and name ratio. The summary always counts every status;
-`weak` and `no_match` records are only written with `--include-weak` and
-`--include-no-match`.
+Full records (source/target file, line, body ratio, args ratio and name
+ratio) are emitted for `exact`, `exact_unrelated_name`,
+`target_exists_in_source`, `similar`, `weak`, `no_match` and `ambiguous`.
+`model_removed` / `extension_model_removed` records carry identity fields
+only (no ratios), `same_name_exists` carries the target file/line only,
+and `no_candidate` / `source_not_parsed` appear only in the summary
+counts — the summary always counts every status. `weak` and `no_match`
+records are only written with `--include-weak` and `--include-no-match`.
 
 ## Expected yield
 
 A method pass is a precision tool, not a completeness tool. Report the
 classification counts and the rejected false positives so a reviewer can
 see why the remaining methods were not drafted.
-
-Calibration points:
-
-- 1,252 uncovered methods -> 17 exact, 25 similar; the rest were removals
-  or refactors.
-- A 23-module run (90 transitions) classified 1,212 methods: 17 exact,
-  33 similar, 1 `exact_unrelated_name`, 1 `target_exists_in_source`,
-  3 ambiguous, 98 `extension_model_removed`, 170 `model_removed`,
-  836 no-match, 53 weak. It produced 25 timelines (7 confirmed, 18 drafts).
-- A `base`/`mail` run scanned 1,094 methods -> 30 exact, 47 similar, 32
-  commit-backed timelines after model lineage; the remaining exact/similar
-  hits lacked a commit or were cross-model parallel implementations.
 
 `target_exists_in_source` and `exact_unrelated_name` are advisory; confirm
 only with a commit that documents the semantic replacement.

@@ -23,12 +23,21 @@ Example config:
   "include_no_match": false
 }
 
-Each transition may override `out`, `search_all_models`, `search_modules`,
-`min_name_ratio`, `min_ratio`, `weak_ratio`, `github_repo`, `target_ref`,
-`no_url`, `flag_target_existing_in_source`, `include_weak`, and
-`include_no_match`. The old `reject_target_existing_in_source` key is
-accepted as an alias. The merged output is written to
-`<out_dir>/batch_summary.json`.
+Each transition may override `out`, `source_commit`, `target_commit`,
+`model_map`, `search_all_models`, `search_modules`, `min_name_ratio`,
+`min_ratio`, `weak_ratio`, `github_repo`, `target_ref`, `no_url`,
+`flag_target_existing_in_source`, `include_weak`, and `include_no_match`.
+The old `reject_target_existing_in_source` key is accepted as an alias.
+The merged output is written to `<out_dir>/batch_summary.json`.
+
+`scan_commits` is optional: without an entry (and without a per-transition
+`source_commit`/`target_commit`) the scanner falls back to the version
+ref, exactly like method_scan.py without --source-commit/--target-commit.
+
+The config key `target_commits` (alias: `commits`) is a JSON file path
+forwarded to the scanner as `--target-commits` (alias: `--commits`): scan
+commits for cross-module target modules. It is distinct from the inline
+`scan_commits` map, which holds the transition's own module commits.
 
 For a large module (base, mail) run the batch in the background or per
 transition: each transition writes its own JSON. A missing output file or
@@ -54,17 +63,18 @@ def load_json(path: str) -> dict:
         return json.load(handle)
 
 
-def commit_for(config: dict, module: str, version: str) -> str:
-    value = (
+def commit_for(config: dict, module: str, version: str) -> str | None:
+    """Configured scan commit for module/version, or None.
+
+    None lets the scanner fall back to the version ref, exactly like
+    method_scan.py without --source-commit/--target-commit.
+    """
+    return (
         config.get("scan_commits", {})
         .get(module, {})
         .get(version)
+        or None
     )
-    if not value:
-        raise SystemExit(
-            f"missing scan_commits[{module!r}][{version!r}] in the config"
-        )
-    return value
 
 
 def build_command(
@@ -86,19 +96,27 @@ def build_command(
         source,
         "--target-version",
         target,
-        "--source-commit",
-        transition.get("source_commit")
-        or commit_for(config, module, source),
-        "--target-commit",
-        transition.get("target_commit")
-        or commit_for(config, module, target),
-        "--absent-methods",
-        transition["absent"],
-        "--out",
-        out_path,
-        "--cache-dir",
-        config.get("cache_dir", "/tmp/odoo-mca-method-cache"),
     ]
+    source_commit = transition.get("source_commit") or commit_for(
+        config, module, source
+    )
+    if source_commit:
+        command.extend(["--source-commit", source_commit])
+    target_commit = transition.get("target_commit") or commit_for(
+        config, module, target
+    )
+    if target_commit:
+        command.extend(["--target-commit", target_commit])
+    command.extend(
+        [
+            "--absent-methods",
+            transition["absent"],
+            "--out",
+            out_path,
+            "--cache-dir",
+            config.get("cache_dir", "/tmp/odoo-mca-method-cache"),
+        ]
+    )
     flags = {
         "search_all_models": "--search-all-models",
         "flag_target_existing_in_source": "--flag-target-existing-in-source",
@@ -137,9 +155,13 @@ def build_command(
             command.extend([flag, str(value)])
     if transition.get("no_url", config.get("no_url", False)):
         command.append("--no-url")
-    commits_path = config.get("commits")
+    # `target_commits` (alias: `commits`) is a JSON file path forwarded to
+    # the scanner's --target-commits (alias: --commits): scan commits for
+    # cross-module target modules. Distinct from the inline `scan_commits`
+    # map, which holds the transition's own module commits.
+    commits_path = config.get("target_commits") or config.get("commits")
     if commits_path:
-        command.extend(["--commits", commits_path])
+        command.extend(["--target-commits", commits_path])
     model_map = transition.get("model_map", config.get("model_map"))
     if model_map:
         command.extend(["--model-map", model_map])

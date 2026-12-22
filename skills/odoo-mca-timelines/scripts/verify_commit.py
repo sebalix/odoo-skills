@@ -24,6 +24,16 @@ Usage:
 
 Exit codes: 0 = verified, 1 = not element-specific, 2 = invalid input or
 git error.
+
+Module paths are probed at addons/<module> and odoo/addons/<module>
+(core layout) and at the repository root <module> (OCA layout: modules
+live at the repo root).
+
+Add-only limitation: on branch-creation repositories (e.g. fresh OCA
+version branches) the old-side file does not exist at sha^, so
+old_matches is empty and the verdict can only be "partial" at best.
+Add-only commits must be verified manually via the PR title/body and an
+old-branch vs new-branch file comparison.
 """
 
 from __future__ import annotations
@@ -63,7 +73,9 @@ def changed_files(repo: str, sha: str) -> list[str]:
 
 
 def detect_module_paths(repo: str, sha: str, module: str) -> list[str]:
-    candidates = [f"addons/{module}", f"odoo/addons/{module}"]
+    # OCA repositories keep modules at the repository root; core trees
+    # use addons/ or odoo/addons/.
+    candidates = [f"addons/{module}", f"odoo/addons/{module}", module]
     found = []
     for path in candidates:
         completed = git(

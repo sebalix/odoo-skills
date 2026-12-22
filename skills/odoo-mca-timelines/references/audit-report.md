@@ -25,7 +25,7 @@ exact-XML-ID check in §2 step 3 and §3.
 | non-empty | none | extension removal or review; no base link without a commit |
 | empty | none | cross-module/cross-model move; verify the target |
 | unknown | any | review before confirming |
-| any | base (empty) | base target is usually correct |
+| any | base (empty) | review before confirming; prefer an extension target when one exists |
 
 4. If the source module has a same-module element, use it. Omit
    `next_module` when it is unchanged (the source module); setting it
@@ -72,7 +72,8 @@ Classification cautions:
    section, working URLs. For every cited Odoo/OCA commit, verify with
    `git show --stat` and `git show` (or `scripts/verify_commit.py`) that
    it touches the exact element (old removed/renamed, new added); record
-   `wrong_commit` / `unrelated` and correct the note.
+   the verdict (`ok` / `partial` / `wrong_commit` / `unrelated`) and
+   correct the note.
 5. Record `id | state | source | current target | corrected target |
    reason`.
 
@@ -113,19 +114,16 @@ A moved timeline is valid only when the source is really absent from the
 target version.
 
 - **Data:** an old XML ID that still exists is usually a duplicate. A
-  confirmed invalid move must be deleted in the MCA UI. Concrete traps:
-  `l10n_fr.dom-tom` (listed as renamed to `base`, but the old ID still
-  resolved at 19.0) and `point_of_sale.product_product_consumable`
-  (still present at 18.0). Do not create these moves.
+  confirmed invalid move must be deleted in the MCA UI. Concrete cases:
+  `examples.md` ("Invalid data moves"). Do not create these moves.
 - **Model/field/method:** the name may have been reintroduced with new
   semantics. An explicit OpenUpgrade rename can still justify a move to a
   differently named element; review before deleting.
 - A method target that already exists in the source version is advisory:
   confirm only with a commit documenting the replacement.
 - If an explicit rename list mentions a data record absent from the MCA
-  data scan, report “not in MCA scan” instead of creating it. This
-  happened for `website_event.constraint_event_registration_answer_value_check`
-  and the three `point_of_sale` constraint XML IDs.
+  data scan, report “not in MCA scan” instead of creating it. Concrete
+  cases: `examples.md` ("MCA data scan gaps").
 
 ## 4. Fix
 
@@ -172,21 +170,11 @@ Return a compact report:
 
 ## 6. Population data reporting
 
-Report as one dataset, not per record:
-
-- country/state/language/currency population data moved from `l10n_*` to
-  `base`;
-- chart templates, tax/report population lines;
-- asset bundles and generated technical records;
-- large mechanical sets without element-specific evidence (e.g. hundreds
-  of demo lines or generated views).
-
-Structural XML records that custom modules can override may get per-record
-timelines when element-specific evidence exists: ACLs/rules
-(`ir.model.access`, `ir.rule`, `ir.access`), menus, actions, views/report
-templates, groups, payment methods/providers, UoM records and categories,
-and demo records. Create the model/module timeline first, then the
-per-record links.
+Report population/reference data and large mechanical sets as one
+dataset, not per record. Canonical policy (what counts as population
+data, what may get per-record timelines): `matching-heuristics.md` §1
+and §9. Create the model/module timeline first, then any per-record
+links.
 
 ## Worked examples
 
