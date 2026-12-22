@@ -238,6 +238,49 @@ module moved to another repository or its functionality was absorbed
 elsewhere. If the GitHub API rate-limits, the HTML PR search page is
 enough.
 
+Evidence strength is time-dependent: a PR that was open during analysis
+may be merged before the timeline is created. Re-check the merge state
+at creation time, before `confirm=True`:
+
+```bash
+curl -s "https://api.github.com/repos/OCA/<repo>/pulls/<number>" |
+  jq '{state, merged, merge_commit_sha, merged_at}'
+```
+
+### Verifying commits without a local clone
+
+`scripts/verify_commit.py` and `git show` need a checkout containing the
+commit objects. When no local clone of the OCA repository exists (or the
+mount is read-only), verify through the GitHub REST API instead:
+
+```bash
+# PR state and merge commit.
+curl -s "https://api.github.com/repos/OCA/<repo>/pulls/<number>" |
+  jq '{state, merged, merge_commit_sha, merged_at}'
+
+# Files and patches of a PR (migration scripts, apriori.py entries).
+curl -s "https://api.github.com/repos/OCA/<repo>/pulls/<number>/files?per_page=100" |
+  jq -r '.[] | .filename, .patch'
+
+# Files touched by a commit: status, filename, previous_filename.
+curl -s "https://api.github.com/repos/OCA/<repo>/commits/<sha>" |
+  jq -r '.files[]? | "\(.status) \(.filename)"'
+
+# Raw file content at a branch or commit, for old-vs-new comparison.
+curl -s "https://raw.githubusercontent.com/OCA/<repo>/<branch>/<path>"
+```
+
+The same evidence rules apply: a commit is rename evidence only when its
+diff removes/changes the old element and adds/changes the new one. On
+branch-creation repositories (e.g. OCA 19.0 branches created fresh) the
+source module never existed on the target branch, so the merge commit
+can list only `added` files; the add-only commit plus the explicit PR
+title/body is then valid per-element evidence. Compare the old-branch
+file against the new-branch file via `raw.githubusercontent.com` to
+confirm the element mapping (identical or near-identical normalized
+bodies). Unauthenticated API calls are rate-limited (60 requests/hour);
+the HTML pages via the web connector are the fallback.
+
 ### Newest branch without scripts
 
 The 20.0 branch may have no `scripts/<module>` at all. Do not skip the

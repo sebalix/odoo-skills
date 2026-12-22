@@ -64,7 +64,9 @@ Check the environment:
 - For a method pass, read `references/method-matching.md`; the helpers
   need Python 3.9+ and a clone that supports `git archive`.
 - Commit citations are checked with `scripts/verify_commit.py`; it needs
-  a git checkout containing the cited commit objects.
+  a git checkout containing the cited commit objects. When no local
+  clone of the repository exists, verify through the GitHub REST API
+  instead (see `references/evidence-sources.md`).
 
 ## Non-negotiable rules
 
@@ -105,7 +107,8 @@ Check the environment:
   fields, or tests is context, not evidence. Verify each element
   separately: do not reuse a commit cited for one element for another
   unless its diff also contains the second element. Use
-  `scripts/verify_commit.py` or `git show` before citing.
+  `scripts/verify_commit.py`, `git show`, or the GitHub REST API (no
+  local clone) before citing.
 - **Filter every search hit by exact identity.** Use `exact=True` for
   models, fields and methods; for data use the `xml_id` filter (full XML
   ID recommended), not the display `name`.
@@ -179,6 +182,10 @@ the target branch:
 ```text
 https://github.com/OCA/<repo>/pulls?q=is:pr+is:closed+<module>
 ```
+
+Re-verify the PR merge state at creation time, before `confirm=True`:
+evidence strength is time-dependent and a PR open during analysis may
+be merged before execution.
 
 For core modules, use the `odoo/odoo` commit history and PRs instead. Read
 the title, body and comments for explicit statements such as

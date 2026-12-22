@@ -57,6 +57,29 @@ explicit (target-branch PR/commit, apriori entry or migration script) and
 state the MCA scan gap in the note. Otherwise keep the timeline as a
 draft.
 
+## Add-only merge commit on a branch-creation repo
+
+`sale_procurement_group_by_line` 18.0 (OCA/sale-workflow) ->
+`sale_stock_reference_by_line` 19.0 was confirmed from four merged
+sources: PR #3947 ("[19.0][MIG] sale_procurement_group_by_line: Migrate
+to 19.0 (renamed to sale_stock_reference_by_line)"), the OpenUpgrade
+`apriori.py` `renamed_modules` entry (PR #6096), the migration-scripts
+PR #4769 whose `pre-migration.py` renames the field
+`procurement_group_id` -> `stock_reference_id` via
+`openupgrade.rename_fields`, and the raw 18.0/19.0 `model/sale.py`
+comparison (identical `_get_procurement_group_key` ->
+`_get_stock_reference_key` body). The 19.0 branch was created fresh, so
+PR #3947's merge commit `92f7b2d` lists only `added` files (37 adds, 0
+removals): the old module never existed on that branch, and the
+add-only commit plus the explicit PR title is valid per-element
+evidence. The confirmed module timeline auto-resolved the same-name
+model extensions and `_action_launch_stock_rule`, leaving only the
+three renamed elements for code timelines. Both evidence PRs were still
+open when the run was planned and were merged before execution:
+re-check merge state at creation time. All verification was done
+through the GitHub REST API and `raw.githubusercontent.com` — no local
+sale-workflow clone existed.
+
 ## Module split example
 
 `delivery` 16.0 -> 17.0 is a split, not a rename: `delivery` survives while
