@@ -54,6 +54,15 @@ show only a subset, so search for the `odoo-mca` tools if a call fails.
   standard modules.** The call still returns an object; check
   `migrations`, not the truthiness of the result. That is normal; it is
   not evidence that no migration happened.
+- **`migration_get_module_status` reads migration scan data, with a
+  timeline fallback.** When the module has no scan data, the tool returns
+  one entry per confirmed module timeline instead: the timeline starting
+  version as `target_version`, status `replaced` or `migrate`,
+  `renamed_to`/`replaced_by` from the timeline, and no scan commits or PR
+  URL. These entries are timeline-derived, not scan results: do not treat
+  them as evidence that a migration scan ran. Draft timelines never
+  appear, and modules with neither scan data nor confirmed timelines
+  still return an empty list.
 
 ## Repositories and modules
 
@@ -74,7 +83,7 @@ time. It returns `total` and `modules[]` with `module`, `version`, `org`,
 
 | Tool | Purpose |
 |---|---|
-| `migration_get_module_status` | Status per migration path. |
+| `migration_get_module_status` | Status per migration path (scan data, confirmed-timeline fallback). |
 | `migration_get_data` | Scan data for a source/target pair. |
 | `migration_list_timelines` | Module timelines, draft or confirmed. |
 | `migration_create_timeline` | Create a module timeline (draft, or confirmed for high confidence). |
