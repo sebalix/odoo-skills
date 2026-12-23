@@ -218,7 +218,9 @@ drafts for human review.
 `code_create_timeline` / `migration_create_timeline` — argument semantics
 and gotchas: `references/mca-tools.md` (live schema authoritative at call
 time). Before creating: verify the
-target exists in the MCA at the actual target version, verify the source
+target exists in the MCA at the actual target version (a target hosted
+by another repository, e.g. an OCA element moved into `odoo/odoo`,
+requires `next_repository`), verify the source
 is still absent, run the same-module gate (`references/audit-report.md`
 §1), and verify every cited commit (`references/evidence-sources.md`
 §6). Note format: `references/mca-tools.md`; read the note back after

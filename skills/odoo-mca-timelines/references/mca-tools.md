@@ -133,8 +133,12 @@ per-element `error`.
 
 `code_create_timeline` arguments: see the tool schema at call time.
 Key semantics: `next_name` is required for a rename, forbidden for a
-removal, and omitted for a pure move when `next_module`/`next_model` is
-set; `confirm=True` requires a `Source:` URL in the note.
+removal, and omitted for a pure move when `next_module`/`next_model`/
+`next_repository` is set; `confirm=True` requires a `Source:` URL in
+the note. A target hosted by another repository requires
+`next_repository` ('name' or 'org/name'), usable alone for a pure move
+when the target module (and model) is hosted by that repository; like
+the other `next_*` inputs, it is forbidden for a removal.
 
 For data, a full `next_name` infers the target module only when the XML ID
 is unambiguous across later versions; pass `next_module` otherwise. A
@@ -298,19 +302,29 @@ never from `name`, when comparing against a timeline.
 - `code_create_timeline` accepts `next_module`/`next_model`; use `moved`
   when the target exists, `removed` only when it does not.
 - `repository` is required when several repositories host the source
-  module. Cross-repository targets are rejected unless they are reached
-  through a confirmed module rename/replacement timeline.
+  module. A target hosted by another repository (e.g. an OCA element
+  moved into an `odoo/odoo` module) requires `next_repository` ('name'
+  or 'org/name'); without it, cross-repository targets are rejected
+  unless they are reached through a confirmed module
+  rename/replacement timeline. With `next_repository` and no
+  `next_module`, the source module's lineage is resolved in that
+  repository; if the module is not hosted there, data elements with a
+  full XML ID `next_name` fall back to a repository-wide search and
+  other elements fail with an error asking for `next_module`.
 
 ## Update or annotate timelines
 
-Both update tools accept the source identity plus the fields to change.
-Pass only `note` to annotate a draft, or a confirmed timeline (note-only;
-HTML + Source URL required) without touching the rename. On a confirmed
-timeline, pass **only** `note`, the source identity and `repository`:
-including `timeline_type`, `next_name`, `next_module` or `next_model` —
-even with the existing value — is rejected with “only its note can be
-updated”. A draft timeline can be confirmed with `confirm=True` once the
-note carries a Source URL. Once confirmed, semantic fields cannot be
+Both update tools accept the source identity plus the fields to change;
+on a draft, omitted `next_*` inputs reuse the current target if any
+(name, module, model and repository), else the source identity. Pass
+only `note` to annotate a draft, or
+a confirmed timeline (note-only; HTML + Source URL required) without
+touching the rename. On a confirmed timeline, pass **only** `note`, the
+source identity and `repository`: including `timeline_type`, `next_name`,
+`next_module`, `next_model` or `next_repository` — even with the
+existing value — is rejected with “only its note can be updated”. A
+draft timeline can be confirmed with `confirm=True` once the note
+carries a Source URL. Once confirmed, semantic fields cannot be
 modified. For code elements, confirm HIGHLY-CONFIDENT matches and keep
 LESS-CONFIDENT matches as drafts for human review.
 
@@ -318,6 +332,7 @@ LESS-CONFIDENT matches as drafts for human review.
 code_update_timeline(element_type=..., version=..., module=...,
                      model=..., name=..., repository=...,
                      next_module=..., next_model=...,
+                     next_repository=...,
                      note=(
                        '<p><existing note></p><p>Source:</p><ul>'
                        '<li><a href="<ODOO_COMMIT_URL>"><ODOO_COMMIT_URL></a></li>'
